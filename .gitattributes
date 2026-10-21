@@ -1,0 +1,28 @@
+* text=auto
+*.md text eol=lf
+*.ps1 text eol=lf
+*.py text eol=lf
+*.json text eol=lf
+*.yml text eol=lf
+*.bat text eol=crlf
+
+# Preserve measurement, vendor and imported firmware source bytes.
+*.csv -text
+*.hex -text
+SDK/** -text
+从机/** -text
+主机/** -text
+**/实验记录/** -text
+*.bin binary
+*.vi binary
+*.pptx binary
+*.pdf binary
+*.png binary
+*.jpg binary
+*.a binary
+*.lib binary
+*.dll binary
+*.eprj binary
+*.eprj2 binary
+data/** -text
+hardware/** -text

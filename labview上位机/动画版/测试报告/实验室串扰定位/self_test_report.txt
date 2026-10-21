@@ -1,0 +1,44 @@
+PASS static_rms_green | totalRms=0.000000
+PASS static_frequency_invalid | frequencyValid=False
+PASS frequency_1Hz | estimated=0.9375Hz error=0.0625Hz valid=True
+PASS frequency_2Hz | estimated=1.8750Hz error=0.1250Hz valid=True
+PASS frequency_3Hz | estimated=3.1250Hz error=0.1250Hz valid=True
+PASS amplitude_changes_peak_rms_not_frequency | fLow=1.875 fHigh=1.875 rmsLow=0.0141 rmsHigh=0.0566
+PASS dominant_axis_y | axis=Y
+PASS dominant_axis_z | axis=Z
+PASS axis_specific_frequency | Y=1.875/True Z=0.938/True
+PASS laboratory_profile_preserves_noise | Fixed 0.20 gains / 60ms smoothing, no threshold fitting.
+PASS independent_axes_no_rms_fft_gate | Weak Z responds with zero RMS and invalid FFT; strong Y does not suppress it.
+PASS no_data_freezes_output | Frozen output, render grey.
+PASS pause_freezes_output | No smoothing while paused.
+PASS fft_switch_does_not_reverse_or_shrink | Same target despite 37 Hz FFT becoming valid.
+PASS invalid_calibration_or_attitude_stops | Unsafe state clears both axes.
+PASS x_does_not_drive_transverse_views | X remains longitudinal only.
+PASS noise_does_not_open_axis | Per-axis on threshold.
+PASS fixed_response_polarity | One polarity for transient and periodic signals.
+PASS noise_hysteresis_release | Quiet release after 250 ms and finite smoothing.
+PASS finite_display_saturation | Limit applies to display only.
+PASS smoothing_candidates_ordered | 40ms responds faster than 80ms.
+PASS recording_roundtrip_exact_fields | Raw/dynamic axes, wire sequence, MCU features, flags, loss and timestamps preserved.
+PASS settings_roundtrip | XML settings persist.
+PASS formal_replay_uses_mcu_not_pc_features | Tiny waveform does not overwrite separately recorded MCU feature values.
+PASS event_replay_worker_preserves_two_rates | 5 waves / 1 real feature event; no fabricated features.
+PASS replay_end_freezes_source_clock | Pause excludes wall time from feature age.
+PASS replay_restart_resets_processor_contract | One stream reset before new run.
+PASS truncated_record_rejected | No silently shifted columns.
+PASS static_noise_fit_per_axis | P99.5 times 1.5, independent axes.
+PASS gain_fit_preserves_other_axis | Y fit targets 70% full-scale, Z unchanged.
+PASS moving_record_cannot_hide_as_noise | Reject >0.02g instead of inflating a dead zone.
+PASS lossy_fit_rejected | Fix transport quality before fitting.
+PASS full_ui_formal_replay_both_axes | Actual MainForm timer, CSV worker, decoder state and both canvas controls.
+PASS laboratory_controls_locked_during_run | Settings cannot change mid-recording.
+PASS winforms_render_desktop_sizes | 1180x760 and 1480x900 rendered; visual inspection required.
+PASS impact_peak_and_frequency_invalid | frequency=0.000 valid=False maxPeakY=0.360
+PASS legacy_8byte_decode | ax=1.000 ay=-0.500 az=0.000 seq=7
+PASS legacy_stream_auto_alignment | aligned=True decoded=5 discarded=3 firstAx=1000
+PASS formal_wave_and_feature_decode | mode=Formal wave=True feature=True fy=2.50 roll=12.34
+PASS formal_crc_truncation_resync_multiframe_wrap | decoded=4 crc=1 loss=1 discarded=24
+PASS serial_ui_default_no_simulation | source=串口实时 containsSimulation=False serialVisible=True
+PASS thirty_minute_fast_forward | sequence=17999 history=100 frequency=0.938
+PASS csv_replay_deterministic | rows=301
+SUMMARY failures=0

@@ -1,0 +1,22 @@
+﻿Serial capture report
+Port: COM10
+Requested duration: 15 s
+Received bytes: 1200
+Valid frames: 150
+Discarded bytes: 0
+Aligned: True
+Average frame rate: 10.000 frame/s
+CSV: .\captures_compare\horizontal\serial_capture_20260911_144018.csv
+RAW: .\captures_compare\horizontal\serial_capture_20260911_144018.bin
+X: mean=0.007002g min=-0.638977g max=0.258423g std=0.140939g avg_RMS10=0.136439g max_RMS10=0.240770g
+Y: mean=-0.011290g min=-0.508057g max=1.036560g std=0.289643g avg_RMS10=0.274304g max_RMS10=0.475232g
+Z: mean=-0.000182g min=-0.546936g max=0.225281g std=0.092616g avg_RMS10=0.081358g max_RMS10=0.209564g
+First decoded frames:
+    0: t=0.237 X=-0.00983 Y=0.00677 Z=0.05023 T=22.50 hex=FF 5F 00 6F 03 37 16 32
+    1: t=0.237 X=0.12152 Y=-0.15924 Z=0.00775 T=22.50 hex=07 C7 F5 CF 00 7F 16 32
+    2: t=0.237 X=0.18591 Y=-0.26428 Z=-0.03235 T=22.50 hex=0B E6 EF 16 FD EE 16 32
+    3: t=0.346 X=0.16168 Y=-0.30426 Z=0.05011 T=22.50 hex=0A 59 EC 87 03 35 16 32
+    4: t=0.441 X=0.05487 Y=-0.23102 Z=0.03162 T=22.50 hex=03 83 F1 37 02 06 16 32
+    5: t=0.565 X=0.01044 Y=-0.29987 Z=-0.01337 T=22.50 hex=00 AB EC CF FF 25 16 32
+    6: t=0.689 X=0.06567 Y=-0.22272 Z=-0.04724 T=22.50 hex=04 34 F1 BF FC FA 16 32
+    7: t=0.768 X=-0.01648 Y=0.16089 Z=-0.19110 T=22.50 hex=FE F2 0A 4C F3 C5 16 32

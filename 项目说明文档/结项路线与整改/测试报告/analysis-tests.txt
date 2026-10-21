@@ -1,0 +1,5 @@
+PASS no_features_before_calibration_and_complete_window
+PASS gap_discards_partial_fft_then_requires_256_new_samples
+PASS invalidation_clears_published_features
+PASS health_encoder_crc_layout
+HEALTH_GOLDEN=AA550103FF0C010000030002000907D00700D1CA

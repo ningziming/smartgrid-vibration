@@ -1,0 +1,501 @@
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using System.IO;
+using System.Drawing;
+using System.Threading;
+using System.Windows.Forms;
+
+namespace SmartGridAnimation
+{
+    internal static class SelfTests
+    {
+        private static readonly List<string> results = new List<string>();
+        private static int failures;
+
+        public static int Run(string workingDirectory)
+        {
+            results.Clear();
+            failures = 0;
+
+            TestStatic();
+            TestFrequency(1.0);
+            TestFrequency(2.0);
+            TestFrequency(3.0);
+            TestAmplitudeIndependence();
+            TestDominantAxes();
+            TestAxisSpecificFrequency();
+            ResponseTests.Run(Check, workingDirectory);
+            TestImpactInvalidatesFrequency();
+            TestLegacyPacketDecoder();
+            TestLegacyStreamAlignment();
+            TestFormalProtocolDecode();
+            TestFormalStreamRecoveryAndSequence();
+            TestReliability(workingDirectory);
+            TestSerialUiIsDefault();
+            TestThirtyMinuteFastForward();
+            TestCsvDeterminism(workingDirectory);
+
+            results.Add("SUMMARY failures=" + failures);
+            string report = string.Join(Environment.NewLine, results.ToArray());
+            Console.WriteLine(report);
+            File.WriteAllText(Path.Combine(workingDirectory, "self_test_report.txt"), report);
+            return failures == 0 ? 0 : 1;
+        }
+
+        private static void TestStatic()
+        {
+            MotionState state = RunScenario(0.0, 0.0, "Y", false);
+            Check("static_rms_green", state.TotalRms < 0.02,
+                "totalRms=" + state.TotalRms.ToString("F6", CultureInfo.InvariantCulture));
+            Check("static_frequency_invalid", !state.FrequencyValid,
+                "frequencyValid=" + state.FrequencyValid);
+        }
+
+        private static void TestFrequency(double requestedFrequency)
+        {
+            MotionState state = RunScenario(requestedFrequency, 0.04, "Y", false);
+            double error = Math.Abs(state.MainFrequencyHz - requestedFrequency);
+            Check("frequency_" + requestedFrequency.ToString("F0") + "Hz",
+                state.FrequencyValid && error <= 0.3125 + 1e-9,
+                string.Format(CultureInfo.InvariantCulture,
+                    "estimated={0:F4}Hz error={1:F4}Hz valid={2}",
+                    state.MainFrequencyHz, error, state.FrequencyValid));
+        }
+
+        private static void TestAmplitudeIndependence()
+        {
+            MotionState low = RunScenario(2.0, 0.02, "Y", false);
+            MotionState high = RunScenario(2.0, 0.08, "Y", false);
+            bool frequencyStable = Math.Abs(low.MainFrequencyHz - high.MainFrequencyHz) < 1e-9;
+            bool amplitudeChanged = high.RmsY > low.RmsY * 2.5 && high.PeakY > low.PeakY * 2.5;
+            Check("amplitude_changes_peak_rms_not_frequency", frequencyStable && amplitudeChanged,
+                string.Format(CultureInfo.InvariantCulture,
+                    "fLow={0:F3} fHigh={1:F3} rmsLow={2:F4} rmsHigh={3:F4}",
+                    low.MainFrequencyHz, high.MainFrequencyHz, low.RmsY, high.RmsY));
+        }
+
+        private static void TestDominantAxes()
+        {
+            MotionState y = RunScenario(1.0, 0.05, "Y", false);
+            MotionState z = RunScenario(1.0, 0.05, "Z", false);
+            Check("dominant_axis_y", y.DominantAxis == "Y", "axis=" + y.DominantAxis);
+            Check("dominant_axis_z", z.DominantAxis == "Z", "axis=" + z.DominantAxis);
+        }
+
+        private static void TestAxisSpecificFrequency()
+        {
+            MotionState y = RunScenario(2.0, 0.05, "Y", false);
+            MotionState z = RunScenario(1.0, 0.05, "Z", false);
+            bool passed = y.FrequencyYValid && Math.Abs(y.FrequencyYHz - 2.0) <= 0.3125 &&
+                          !y.FrequencyXValid && !y.FrequencyZValid &&
+                          z.FrequencyZValid && Math.Abs(z.FrequencyZHz - 1.0) <= 0.3125 &&
+                          !z.FrequencyXValid && !z.FrequencyYValid;
+            Check("axis_specific_frequency", passed,
+                string.Format(CultureInfo.InvariantCulture,
+                    "Y={0:F3}/{1} Z={2:F3}/{3}",
+                    y.FrequencyYHz, y.FrequencyYValid,
+                    z.FrequencyZHz, z.FrequencyZValid));
+        }
+
+
+        private static void TestImpactInvalidatesFrequency()
+        {
+            var processor = new SignalProcessor();
+            MotionState state = new MotionState();
+            double maximumPeak = 0.0;
+            for (int i = 0; i < 160; i++)
+            {
+                var sample = new Sample();
+                sample.TimeSeconds = i / 10.0;
+                sample.Ax = 0.0;
+                sample.Ay = i == 145 ? 0.4 : 0.0;
+                sample.Az = 1.0;
+                sample.Sequence = i;
+                sample.Valid = true;
+                state = processor.AddSample(sample, "SelfTest", 0);
+                maximumPeak = Math.Max(maximumPeak, state.PeakY);
+            }
+            Check("impact_peak_and_frequency_invalid", maximumPeak > 0.2 && !state.FrequencyValid,
+                string.Format(CultureInfo.InvariantCulture,
+                    "frequency={0:F3} valid={1} maxPeakY={2:F3}",
+                    state.MainFrequencyHz, state.FrequencyValid, maximumPeak));
+        }
+
+        private static void TestCsvDeterminism(string workingDirectory)
+        {
+            string directory = Path.Combine(workingDirectory, "test_csv");
+            CsvFiles.GenerateExamples(directory);
+            string path = Path.Combine(directory, "周期摆动_2Hz.csv");
+            List<Sample> first = CsvFiles.Load(path);
+            List<Sample> second = CsvFiles.Load(path);
+            bool identical = first.Count == second.Count;
+            if (identical)
+            {
+                for (int i = 0; i < first.Count; i++)
+                {
+                    if (first[i].TimeSeconds != second[i].TimeSeconds ||
+                        first[i].Ax != second[i].Ax ||
+                        first[i].Ay != second[i].Ay ||
+                        first[i].Az != second[i].Az)
+                    {
+                        identical = false;
+                        break;
+                    }
+                }
+            }
+            Check("csv_replay_deterministic", identical, "rows=" + first.Count);
+        }
+
+        private static void TestLegacyPacketDecoder()
+        {
+            byte[] frame = { 0x40, 0x00, 0xE0, 0x00, 0x00, 0x00, 25, 50 };
+            Sample sample = LegacyPacketDecoder.Decode(frame, 1.2, 7);
+            bool passed = Math.Abs(sample.Ax - 1.0) < 1e-12 &&
+                          Math.Abs(sample.Ay + 0.5) < 1e-12 &&
+                          Math.Abs(sample.Az) < 1e-12 &&
+                          sample.Sequence == 7;
+            Check("legacy_8byte_decode", passed,
+                string.Format(CultureInfo.InvariantCulture,
+                    "ax={0:F3} ay={1:F3} az={2:F3} seq={3}",
+                    sample.Ax, sample.Ay, sample.Az, sample.Sequence));
+        }
+
+        private static void TestLegacyStreamAlignment()
+        {
+            var parser = new LegacyStreamParser();
+            var bytes = new List<byte>();
+            bytes.Add(0x99);
+            bytes.Add(0x88);
+            bytes.Add(0x77);
+            for (int i = 0; i < 5; i++)
+            {
+                bytes.AddRange(CreateLegacyFrame((short)(1000 + i), (short)(-500 - i), 120, 31, 25));
+            }
+            byte[] stream = bytes.ToArray();
+            parser.Append(stream, stream.Length);
+
+            int decoded = 0;
+            byte[] frame;
+            short firstAx = 0;
+            while (parser.TryReadFrame(out frame))
+            {
+                if (decoded == 0)
+                {
+                    firstAx = (short)((frame[0] << 8) | frame[1]);
+                }
+                decoded++;
+            }
+
+            bool passed = parser.Aligned && decoded == 5 && parser.ValidFrameCount == 5 &&
+                          parser.DiscardedBytes == 3 && firstAx == 1000;
+            Check("legacy_stream_auto_alignment", passed,
+                string.Format(CultureInfo.InvariantCulture,
+                    "aligned={0} decoded={1} discarded={2} firstAx={3}",
+                    parser.Aligned, decoded, parser.DiscardedBytes, firstAx));
+        }
+
+        private static void TestFormalProtocolDecode()
+        {
+            byte[] wavePayload = new byte[TelemetryProtocol.WaveformPayloadLength];
+            WriteInt16(wavePayload, 0, 1638);
+            WriteInt16(wavePayload, 2, -819);
+            WriteInt16(wavePayload, 4, 4096);
+            WriteInt16(wavePayload, 6, 100);
+            WriteInt16(wavePayload, 8, -200);
+            WriteInt16(wavePayload, 10, 16384);
+            byte[] wave = CreateFormalFrame(TelemetryProtocol.WaveformType, 7, wavePayload);
+
+            byte[] featurePayload = new byte[TelemetryProtocol.FeaturePayloadLength];
+            WriteUInt16(featurePayload, 0, 1000);
+            WriteUInt16(featurePayload, 2, 2000);
+            WriteUInt16(featurePayload, 4, 3000);
+            WriteUInt16(featurePayload, 6, 400);
+            WriteUInt16(featurePayload, 8, 500);
+            WriteUInt16(featurePayload, 10, 600);
+            WriteUInt16(featurePayload, 12, 125);
+            WriteUInt16(featurePayload, 14, 250);
+            WriteUInt16(featurePayload, 16, 375);
+            WriteUInt16(featurePayload, 18, 250);
+            WriteInt16(featurePayload, 20, 1234);
+            WriteInt16(featurePayload, 22, -567);
+            featurePayload[24] = 1;
+            featurePayload[25] = 0x7F;
+            byte[] feature = CreateFormalFrame(TelemetryProtocol.FeatureType, 9, featurePayload);
+
+            var parser = new HybridStreamParser();
+            parser.Append(wave, wave.Length);
+            parser.Append(feature, feature.Length);
+            long outputSequence = 0;
+            ParsedTelemetry first;
+            ParsedTelemetry second;
+            bool firstOk = parser.TryRead(out first, 1.0, ref outputSequence);
+            bool secondOk = parser.TryRead(out second, 1.1, ref outputSequence);
+            featurePayload[25] = 0x80;
+            byte[] failedFeatureBytes = CreateFormalFrame(
+                TelemetryProtocol.FeatureType, 10, featurePayload);
+            var failedFrame = new FormalTelemetryFrame();
+            failedFrame.Type = TelemetryProtocol.FeatureType;
+            failedFrame.Sequence = 10;
+            failedFrame.Bytes = failedFeatureBytes;
+            ParsedTelemetry failedCalibration = TelemetryPacketDecoder.Decode(
+                failedFrame, 1.2, ref outputSequence);
+            bool passed = firstOk && secondOk && parser.Mode == SerialProtocolMode.Formal &&
+                          first.Sample != null && first.Sample.FormalProtocol &&
+                          Math.Abs(first.Sample.VibrationAx - 1638.0 / 16384.0) < 1e-12 &&
+                          Math.Abs(first.Sample.Az - 1.0) < 1e-12 &&
+                          second.Features != null && second.Features.Calibrated &&
+                          !second.Features.CalibrationFailed &&
+                          second.Features.AttitudeValid && second.Features.MainFrequencyValid &&
+                          second.Features.DominantAxis == 1 &&
+                          Math.Abs(second.Features.FrequencyYHz - 2.5) < 1e-12 &&
+                          Math.Abs(second.Features.RollDeg - 12.34) < 1e-12 &&
+                          Math.Abs(second.Features.PitchDeg + 5.67) < 1e-12 &&
+                          failedCalibration.Features.CalibrationFailed &&
+                          !failedCalibration.Features.Calibrated;
+            Check("formal_wave_and_feature_decode", passed,
+                string.Format(CultureInfo.InvariantCulture,
+                    "mode={0} wave={1} feature={2} fy={3:F2} roll={4:F2}",
+                    parser.Mode,
+                    first != null && first.Sample != null,
+                    second != null && second.Features != null,
+                    second != null && second.Features != null ? second.Features.FrequencyYHz : -1.0,
+                    second != null && second.Features != null ? second.Features.RollDeg : -1.0));
+        }
+
+        private static void TestFormalStreamRecoveryAndSequence()
+        {
+            byte[] payload = new byte[TelemetryProtocol.WaveformPayloadLength];
+            byte[] bad = CreateFormalFrame(TelemetryProtocol.WaveformType, 20, payload);
+            bad[10] ^= 0x40;
+            byte[] seq254 = CreateFormalFrame(TelemetryProtocol.WaveformType, 254, payload);
+            byte[] seq255 = CreateFormalFrame(TelemetryProtocol.WaveformType, 255, payload);
+            byte[] seq0 = CreateFormalFrame(TelemetryProtocol.WaveformType, 0, payload);
+            byte[] seq2 = CreateFormalFrame(TelemetryProtocol.WaveformType, 2, payload);
+
+            var parser = new FormalStreamParser();
+            parser.Append(new byte[] { 0x13, 0xAA, 0x10, 0x20 }, 4);
+            parser.Append(bad, bad.Length);
+            parser.Append(seq254, 7);
+            FormalTelemetryFrame frame;
+            bool truncatedWaits = !parser.TryReadFrame(out frame);
+            parser.Append(SubArray(seq254, 7, seq254.Length - 7), seq254.Length - 7);
+            parser.Append(seq255, seq255.Length);
+            parser.Append(seq0, seq0.Length);
+            parser.Append(seq2, seq2.Length);
+
+            int decoded = 0;
+            while (parser.TryReadFrame(out frame))
+            {
+                decoded++;
+            }
+
+            bool passed = truncatedWaits && decoded == 4 && parser.CrcErrors == 1 &&
+                          parser.WaveformFrames == 4 && parser.WaveformLoss == 1 &&
+                          parser.DiscardedBytes >= 4;
+            Check("formal_crc_truncation_resync_multiframe_wrap", passed,
+                string.Format(CultureInfo.InvariantCulture,
+                    "decoded={0} crc={1} loss={2} discarded={3}",
+                    decoded, parser.CrcErrors, parser.WaveformLoss, parser.DiscardedBytes));
+        }
+
+        private static void TestReliability(string directory)
+        {
+            var parser = new HybridStreamParser();
+            byte[] noise = new byte[128];
+            parser.Append(noise, noise.Length);
+            ParsedTelemetry parsed;
+            long sequence = 0;
+            Check("formal_never_falls_back_on_noise", !parser.TryRead(out parsed, 0, ref sequence) &&
+                parser.Mode == SerialProtocolMode.Formal && !parser.Aligned, "No plausible fake legacy samples.");
+            byte[] payload = new byte[] {1, 0, 0, 3, 0, 2, 0, 9, 7, 208, 7, 0};
+            byte[] health = CreateFormalFrame(3, 255, payload);
+            Check("c_encoder_csharp_crc_agree", BitConverter.ToString(health).Replace("-", "") ==
+                "AA550103FF0C010000030002000907D00700D1CA", "Golden frame emitted by compiled telemetry.c.");
+            parser.Append(health, 9);
+            Check("health_truncation_waits", !parser.TryRead(out parsed, 10, ref sequence), "Wait for complete CRC.");
+            byte[] remaining = SubArray(health, 9, health.Length - 9);
+            parser.Append(remaining, remaining.Length);
+            bool received = parser.TryRead(out parsed, 10, ref sequence);
+            McuHealthState h = received ? parsed.Health : new McuHealthState();
+            Check("health_decode_and_age", received && h.ReadErrors == 3 && h.Gaps == 2 &&
+                h.FftSequence == 9 && h.FftAgeMs == 2000 && h.Ready(10.5) &&
+                h.FftFresh(10.5) && !h.FftFresh(11.1) && !h.Ready(13.1), "FFT age grows between packets.");
+            h.SensorState = 2;
+            Check("sensor_fault_blocks_animation", !h.Ready(10.1), "No invalid zero motion presented as normal.");
+            string path = Path.Combine(directory, "health_roundtrip.csv");
+            File.WriteAllLines(path, new string[] { ExperimentCsv.Header,
+                ExperimentCsv.Format(new ReplayEvent { Time = 10, Health = h }) });
+            McuHealthState replay = ExperimentCsv.Load(path)[0].Health;
+            Check("health_record_replay", replay.SensorState == 2 && replay.ReadErrors == 3 &&
+                replay.FftAgeMs == 2000 && replay.Sequence == 255, "Quality fields survive CSV replay.");
+            var binding = System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance;
+            using (var form = new MainForm())
+            {
+                form.ShowInTaskbar = false;
+                form.StartPosition = FormStartPosition.Manual;
+                form.Location = new Point(-20000, -20000);
+                form.Show();
+                var engine = (DataEngine)typeof(MainForm).GetField("engine", binding).GetValue(form);
+                engine.LoadCsv(path);
+                ((ComboBox)typeof(MainForm).GetField("sourceCombo", binding).GetValue(form)).SelectedIndex = 1;
+                typeof(MainForm).GetField("loadedCsvPath", binding).SetValue(form, path);
+                ((Button)typeof(MainForm).GetField("startButton", binding).GetValue(form)).PerformClick();
+                var watch = System.Diagnostics.Stopwatch.StartNew();
+                while (watch.ElapsedMilliseconds < 400) { Application.DoEvents(); Thread.Sleep(5); }
+                string status = ((Label)typeof(MainForm).GetField("statusBadge", binding).GetValue(form)).Text;
+                var top = (ConductorViewControl)typeof(MainForm).GetField("topView", binding).GetValue(form);
+                Check("health_only_fault_reaches_ui", status == "传感器故障·重试中" && !top.DataAvailable,
+                    "No waveform required to distinguish sensor failure from calibration.");
+                string detail = ((Label)typeof(MainForm).GetField("statusDetail", binding).GetValue(form)).Text;
+                Check("health_status_does_not_accumulate", detail.Split('\n').Length <= 3,
+                    "Repeated UI ticks replace status rather than appending forever.");
+                using (var bitmap = new Bitmap(form.Width, form.Height))
+                {
+                    form.DrawToBitmap(bitmap, new Rectangle(Point.Empty, form.Size));
+                    bitmap.Save(Path.Combine(directory, "ui_sensor_fault.png"));
+                }
+                form.Close();
+            }
+            var formal = new FormalStreamParser();
+            foreach (byte seq in new byte[] {255, 0, 2})
+            {
+                byte[] f = CreateFormalFrame(3, seq, payload);
+                formal.Append(f, f.Length);
+                FormalTelemetryFrame output;
+                formal.TryReadFrame(out output);
+            }
+            Check("health_sequence_independent_wrap", formal.HealthLoss == 1 && formal.FeatureLoss == 0 &&
+                formal.WaveformLoss == 0, "Health does not increment waveform/feature loss.");
+            parser.RequestedMode = SerialProtocolMode.Legacy8Byte;
+            parser.Reset();
+            Check("legacy_requires_explicit_choice", parser.Mode == SerialProtocolMode.Legacy8Byte,
+                "Legacy compatibility remains selectable.");
+            string oldPath = Path.Combine(directory, "previous_record.csv");
+            string row = ExperimentCsv.Format(new ReplayEvent { Time = 0,
+                Sample = new Sample { TimeSeconds = 0, Ax = 0.125, Valid = true } });
+            string[] cells = row.Split(',');
+            File.WriteAllLines(oldPath, new string[] { ExperimentCsv.PreviousHeader,
+                string.Join(",", cells, 0, ExperimentCsv.PreviousHeader.Split(',').Length) });
+            Check("previous_csv_schema_preserved", ExperimentCsv.Load(oldPath)[0].Sample.Ax == 0.125,
+                "Old experiment records still load without health fields.");
+        }
+
+        private static byte[] CreateFormalFrame(byte type, byte sequence, byte[] payload)
+        {
+            byte[] frame = new byte[6 + payload.Length + 2];
+            frame[0] = TelemetryProtocol.Header0;
+            frame[1] = TelemetryProtocol.Header1;
+            frame[2] = TelemetryProtocol.Version;
+            frame[3] = type;
+            frame[4] = sequence;
+            frame[5] = (byte)payload.Length;
+            Buffer.BlockCopy(payload, 0, frame, 6, payload.Length);
+            ushort crc = TelemetryProtocol.Crc16Ccitt(frame, 0, frame.Length - 2);
+            frame[frame.Length - 2] = (byte)(crc >> 8);
+            frame[frame.Length - 1] = (byte)crc;
+            return frame;
+        }
+
+        private static byte[] SubArray(byte[] source, int offset, int count)
+        {
+            byte[] result = new byte[count];
+            Buffer.BlockCopy(source, offset, result, 0, count);
+            return result;
+        }
+
+        private static void WriteInt16(byte[] target, int offset, short value)
+        {
+            WriteUInt16(target, offset, unchecked((ushort)value));
+        }
+
+        private static void WriteUInt16(byte[] target, int offset, ushort value)
+        {
+            target[offset] = (byte)(value >> 8);
+            target[offset + 1] = (byte)value;
+        }
+
+        private static byte[] CreateLegacyFrame(short ax, short ay, short az, byte temperature, byte fraction)
+        {
+            return new byte[]
+            {
+                (byte)((ushort)ax >> 8), (byte)ax,
+                (byte)((ushort)ay >> 8), (byte)ay,
+                (byte)((ushort)az >> 8), (byte)az,
+                temperature, fraction
+            };
+        }
+
+        private static void TestSerialUiIsDefault()
+        {
+            using (var form = new MainForm())
+            {
+                bool passed = form.SelectedSourceName == "串口实时" &&
+                              !form.ContainsSimulationSource &&
+                              form.SerialControlsVisible;
+                Check("serial_ui_default_no_simulation", passed,
+                    string.Format("source={0} containsSimulation={1} serialVisible={2}",
+                        form.SelectedSourceName,
+                        form.ContainsSimulationSource,
+                        form.SerialControlsVisible));
+            }
+        }
+
+        private static void TestThirtyMinuteFastForward()
+        {
+            var processor = new SignalProcessor();
+            MotionState state = new MotionState();
+            for (int i = 0; i < 18000; i++)
+            {
+                double time = i / 10.0;
+                var sample = new Sample();
+                sample.TimeSeconds = time;
+                sample.Ax = 0.005 * Math.Sin(2.0 * Math.PI * time);
+                sample.Ay = 0.035 * Math.Sin(2.0 * Math.PI * time + Math.PI / 5.0);
+                sample.Az = 1.0 + 0.020 * Math.Sin(2.0 * Math.PI * time);
+                sample.Sequence = i;
+                sample.Valid = true;
+                state = processor.AddSample(sample, "LongRun", 0);
+            }
+            HistorySnapshot history = processor.GetHistory(100);
+            bool passed = state.Sequence == 17999 && history.X.Length == 100 && state.FrequencyValid;
+            Check("thirty_minute_fast_forward", passed,
+                string.Format(CultureInfo.InvariantCulture,
+                    "sequence={0} history={1} frequency={2:F3}",
+                    state.Sequence, history.X.Length, state.MainFrequencyHz));
+        }
+
+        private static MotionState RunScenario(double frequency, double amplitude, string axis, bool impact)
+        {
+            var processor = new SignalProcessor();
+            MotionState state = new MotionState();
+            for (int i = 0; i < 160; i++)
+            {
+                double time = i / 10.0;
+                double wave = frequency > 0.0 ? Math.Sin(2.0 * Math.PI * frequency * time) : 0.0;
+                var sample = new Sample();
+                sample.TimeSeconds = time;
+                sample.Ax = axis == "X" ? amplitude * wave : 0.0;
+                sample.Ay = axis == "Y" ? amplitude * wave : 0.0;
+                sample.Az = 1.0 + (axis == "Z" ? amplitude * wave : 0.0);
+                if (impact && i == 145)
+                {
+                    sample.Ay += 0.4;
+                }
+                sample.Sequence = i;
+                sample.Valid = true;
+                state = processor.AddSample(sample, "SelfTest", 0);
+            }
+            return state;
+        }
+
+        private static void Check(string name, bool passed, string detail)
+        {
+            results.Add((passed ? "PASS " : "FAIL ") + name + " | " + detail);
+            if (!passed)
+            {
+                failures++;
+            }
+        }
+    }
+}

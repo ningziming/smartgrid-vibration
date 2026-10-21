@@ -1,0 +1,374 @@
+{
+  "schema": 1,
+  "note": "File identity only; not proof of hardware version or valid measurements.",
+  "sessions": [
+    {
+      "session": "labview上位机/动画版/engine/实验记录/20260919_153100_544_静止_第1次_269b91",
+      "classification": "imported-unverified",
+      "files": [
+        {
+          "path": "labview上位机/动画版/engine/实验记录/20260919_153100_544_静止_第1次_269b91/animation.csv",
+          "bytes": 2644,
+          "sha256": "063926aaaf0facce0e05136ecdf4b08c95381fc1e2835ea638dcee8f69034ad5"
+        },
+        {
+          "path": "labview上位机/动画版/engine/实验记录/20260919_153100_544_静止_第1次_269b91/display_settings.xml",
+          "bytes": 338,
+          "sha256": "ec98747834133c2919baa228337a3c47720a468be1bf5704003dd965763952ea"
+        },
+        {
+          "path": "labview上位机/动画版/engine/实验记录/20260919_153100_544_静止_第1次_269b91/serial.bin",
+          "bytes": 0,
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        },
+        {
+          "path": "labview上位机/动画版/engine/实验记录/20260919_153100_544_静止_第1次_269b91/serial_chunks.csv",
+          "bytes": 25,
+          "sha256": "4122a74b6b86dfe6175768fa7b1919903b2555e4d0678db75d84236d831b82a2"
+        },
+        {
+          "path": "labview上位机/动画版/engine/实验记录/20260919_153100_544_静止_第1次_269b91/telemetry.csv",
+          "bytes": 307,
+          "sha256": "8eef7405db0f978016877d8d5ba29e3d3c8b31e4e3472dd9979b410cb1d217b5"
+        }
+      ]
+    },
+    {
+      "session": "labview上位机/动画版/engine/实验记录/20260919_153105_193_静止_第1次_4e26fd",
+      "classification": "imported-unverified",
+      "files": [
+        {
+          "path": "labview上位机/动画版/engine/实验记录/20260919_153105_193_静止_第1次_4e26fd/animation.csv",
+          "bytes": 208763,
+          "sha256": "e4ebc141c6a73756307227b4878575c42c19d6d378105fe60bc06b2bd7ccd5e5"
+        },
+        {
+          "path": "labview上位机/动画版/engine/实验记录/20260919_153105_193_静止_第1次_4e26fd/display_settings.xml",
+          "bytes": 338,
+          "sha256": "ec98747834133c2919baa228337a3c47720a468be1bf5704003dd965763952ea"
+        },
+        {
+          "path": "labview上位机/动画版/engine/实验记录/20260919_153105_193_静止_第1次_4e26fd/serial.bin",
+          "bytes": 19972,
+          "sha256": "1b81771d7c7543caf73d5b677ef1f76302d847f7be75ea8dcd8c5232da133802"
+        },
+        {
+          "path": "labview上位机/动画版/engine/实验记录/20260919_153105_193_静止_第1次_4e26fd/serial_chunks.csv",
+          "bytes": 20096,
+          "sha256": "d5ad6cf6b5fd8d764065f168103368a064dd853f81eeb5b9ea6ebbba903ea55e"
+        },
+        {
+          "path": "labview上位机/动画版/engine/实验记录/20260919_153105_193_静止_第1次_4e26fd/telemetry.csv",
+          "bytes": 154768,
+          "sha256": "79df7e477711ddc6ea9738bc2274f4af60b0659a3d83c38984df8329c5cdbcff"
+        }
+      ]
+    },
+    {
+      "session": "labview上位机/动画版/engine/实验记录/20260920_104230_316_S0_静止_4c960d",
+      "classification": "imported-unverified",
+      "files": [
+        {
+          "path": "labview上位机/动画版/engine/实验记录/20260920_104230_316_S0_静止_4c960d/animation.csv",
+          "bytes": 176854,
+          "sha256": "68d45122d0a66840c6993614d066d65fd34b0f3dc7316f816f8e9aa55a3c08ff"
+        },
+        {
+          "path": "labview上位机/动画版/engine/实验记录/20260920_104230_316_S0_静止_4c960d/display_settings.xml",
+          "bytes": 342,
+          "sha256": "010ff992ee3b0cffccb01658add345bba901538ecdcc57f1fd2529b1b1dd7819"
+        },
+        {
+          "path": "labview上位机/动画版/engine/实验记录/20260920_104230_316_S0_静止_4c960d/serial.bin",
+          "bytes": 17187,
+          "sha256": "e2a1e6217a187291e891e118da8c49e75af04da2329eb38ad7b35047a308ffc9"
+        },
+        {
+          "path": "labview上位机/动画版/engine/实验记录/20260920_104230_316_S0_静止_4c960d/serial_chunks.csv",
+          "bytes": 16985,
+          "sha256": "dfff9336f737c687f9f295fe8908e865cd827e86a62c7858dee2cd0b6a7bb626"
+        },
+        {
+          "path": "labview上位机/动画版/engine/实验记录/20260920_104230_316_S0_静止_4c960d/telemetry.csv",
+          "bytes": 126113,
+          "sha256": "5494d1b66b1670db76b180ecb8a057bbf0678437db556fc0687682be2b800872"
+        }
+      ]
+    },
+    {
+      "session": "labview上位机/动画版/engine/实验记录/20260920_231807_043_S0_静止_cbe7bb",
+      "classification": "imported-unverified",
+      "files": [
+        {
+          "path": "labview上位机/动画版/engine/实验记录/20260920_231807_043_S0_静止_cbe7bb/animation.csv",
+          "bytes": 316990,
+          "sha256": "d2cc01ed198f656e051ed541a8553605aab0abe8f0b2a4ca0cdaf1e7d28851bf"
+        },
+        {
+          "path": "labview上位机/动画版/engine/实验记录/20260920_231807_043_S0_静止_cbe7bb/display_settings.xml",
+          "bytes": 342,
+          "sha256": "010ff992ee3b0cffccb01658add345bba901538ecdcc57f1fd2529b1b1dd7819"
+        },
+        {
+          "path": "labview上位机/动画版/engine/实验记录/20260920_231807_043_S0_静止_cbe7bb/serial.bin",
+          "bytes": 28962,
+          "sha256": "8ac15d91dea2c0f04ebd1cf449de6180dbd6a3c8b5e5ac79865ba01a44fedf27"
+        },
+        {
+          "path": "labview上位机/动画版/engine/实验记录/20260920_231807_043_S0_静止_cbe7bb/serial_chunks.csv",
+          "bytes": 29007,
+          "sha256": "c9d647d00b2409dada8162a5a605c48e94f501014d3dcbbc4901b24d37a2d875"
+        },
+        {
+          "path": "labview上位机/动画版/engine/实验记录/20260920_231807_043_S0_静止_cbe7bb/telemetry.csv",
+          "bytes": 210443,
+          "sha256": "e5843903a07b35ba113805e9b44ad387e8216d61845b226ef049f4bca61e01f4"
+        }
+      ]
+    },
+    {
+      "session": "labview上位机/动画版/engine/实验记录/20260921_171951_549_S0_静止_d54c41",
+      "classification": "imported-unverified",
+      "files": [
+        {
+          "path": "labview上位机/动画版/engine/实验记录/20260921_171951_549_S0_静止_d54c41/animation.csv",
+          "bytes": 3484,
+          "sha256": "a5c0c2ef595147758f155b701723d112adce4d4de3052411f288aee2bcf4ebc8"
+        },
+        {
+          "path": "labview上位机/动画版/engine/实验记录/20260921_171951_549_S0_静止_d54c41/display_settings.xml",
+          "bytes": 342,
+          "sha256": "010ff992ee3b0cffccb01658add345bba901538ecdcc57f1fd2529b1b1dd7819"
+        },
+        {
+          "path": "labview上位机/动画版/engine/实验记录/20260921_171951_549_S0_静止_d54c41/serial.bin",
+          "bytes": 488,
+          "sha256": "e36fbe1e13dc50688d4eadf0eb80c75389f514dcf385c5cb35726727b50f522e"
+        },
+        {
+          "path": "labview上位机/动画版/engine/实验记录/20260921_171951_549_S0_静止_d54c41/serial_chunks.csv",
+          "bytes": 422,
+          "sha256": "a1baa6caf716c9163c1691f5ef408cb3c322ae61d1c5706eca724ca6a5797acb"
+        },
+        {
+          "path": "labview上位机/动画版/engine/实验记录/20260921_171951_549_S0_静止_d54c41/telemetry.csv",
+          "bytes": 2835,
+          "sha256": "97e72370e2b09be62ed0dc301e7fd0d99d7a1c8c8255ffa6d65ce1c2dfcf640f"
+        }
+      ]
+    },
+    {
+      "session": "labview上位机/动画版/engine/实验记录/20260921_172320_612_S0_静止_c1d7a2",
+      "classification": "imported-unverified",
+      "files": [
+        {
+          "path": "labview上位机/动画版/engine/实验记录/20260921_172320_612_S0_静止_c1d7a2/animation.csv",
+          "bytes": 57155,
+          "sha256": "59dd267921399ba477099b1e80fbb14b4a770ecd196be36c2caf6ad7c490a9dd"
+        },
+        {
+          "path": "labview上位机/动画版/engine/实验记录/20260921_172320_612_S0_静止_c1d7a2/display_settings.xml",
+          "bytes": 342,
+          "sha256": "010ff992ee3b0cffccb01658add345bba901538ecdcc57f1fd2529b1b1dd7819"
+        },
+        {
+          "path": "labview上位机/动画版/engine/实验记录/20260921_172320_612_S0_静止_c1d7a2/serial.bin",
+          "bytes": 5283,
+          "sha256": "c3971d136b3eff05d251e5a8b6e9b04724e8dc3f13fefa26bf749163a48b964b"
+        },
+        {
+          "path": "labview上位机/动画版/engine/实验记录/20260921_172320_612_S0_静止_c1d7a2/serial_chunks.csv",
+          "bytes": 5122,
+          "sha256": "4ef0e83f0040f0822673dd6b77184d63a35f68201620db5c9763b2d268ba37fa"
+        },
+        {
+          "path": "labview上位机/动画版/engine/实验记录/20260921_172320_612_S0_静止_c1d7a2/telemetry.csv",
+          "bytes": 40787,
+          "sha256": "fb7333f1671b30838b3977f9954e0424c58c8e4a08ecb4f66a952865c1ca2430"
+        }
+      ]
+    },
+    {
+      "session": "labview上位机/动画版/engine/实验记录/20260921_172349_603_S0_静止_f243b2",
+      "classification": "imported-unverified",
+      "files": [
+        {
+          "path": "labview上位机/动画版/engine/实验记录/20260921_172349_603_S0_静止_f243b2/animation.csv",
+          "bytes": 174584,
+          "sha256": "e516b6ca0ccfee10f12fa7ba57b0c02a7d2db08caa47030bcf995d3da85da3b7"
+        },
+        {
+          "path": "labview上位机/动画版/engine/实验记录/20260921_172349_603_S0_静止_f243b2/display_settings.xml",
+          "bytes": 342,
+          "sha256": "010ff992ee3b0cffccb01658add345bba901538ecdcc57f1fd2529b1b1dd7819"
+        },
+        {
+          "path": "labview上位机/动画版/engine/实验记录/20260921_172349_603_S0_静止_f243b2/serial.bin",
+          "bytes": 15753,
+          "sha256": "a933b80c1bda47fcb99e058ae622a1d0005bc230896009536f9923decebfc071"
+        },
+        {
+          "path": "labview上位机/动画版/engine/实验记录/20260921_172349_603_S0_静止_f243b2/serial_chunks.csv",
+          "bytes": 15697,
+          "sha256": "e15c9aa98439f75d97fd17632066aef64371e83327f995dafe6bd9edbfaf15a1"
+        },
+        {
+          "path": "labview上位机/动画版/engine/实验记录/20260921_172349_603_S0_静止_f243b2/telemetry.csv",
+          "bytes": 122048,
+          "sha256": "0c6eaa30b9decb485d93c37d4123ac42e1d125bfac0a0b3e5a00d43591a2259c"
+        }
+      ]
+    },
+    {
+      "session": "labview上位机/动画版/engine/实验记录/20260921_172517_387_S0_静止_608367",
+      "classification": "imported-unverified",
+      "files": [
+        {
+          "path": "labview上位机/动画版/engine/实验记录/20260921_172517_387_S0_静止_608367/animation.csv",
+          "bytes": 630745,
+          "sha256": "61c4c215396cad2c8255998b7df7aeceb9b72f60a3b04e668de796bd4dd96091"
+        },
+        {
+          "path": "labview上位机/动画版/engine/实验记录/20260921_172517_387_S0_静止_608367/display_settings.xml",
+          "bytes": 342,
+          "sha256": "010ff992ee3b0cffccb01658add345bba901538ecdcc57f1fd2529b1b1dd7819"
+        },
+        {
+          "path": "labview上位机/动画版/engine/实验记录/20260921_172517_387_S0_静止_608367/serial.bin",
+          "bytes": 71342,
+          "sha256": "d7d995d9de2959baf323a2a9762fb02fed8532397b90de0094488aed34730c30"
+        },
+        {
+          "path": "labview上位机/动画版/engine/实验记录/20260921_172517_387_S0_静止_608367/serial_chunks.csv",
+          "bytes": 73674,
+          "sha256": "9db3547f177759a62c3e804c439d806ee4bfaa877996917d8e7fdc3d53074bea"
+        },
+        {
+          "path": "labview上位机/动画版/engine/实验记录/20260921_172517_387_S0_静止_608367/telemetry.csv",
+          "bytes": 550845,
+          "sha256": "5f2e9931b53f5a713829982194bed0c238cd6b5dcaddf1a0f81800181e76a640"
+        }
+      ]
+    },
+    {
+      "session": "labview上位机/动画版/engine/实验记录/20261011_205829_368_S0_静止_c4277d",
+      "classification": "imported-unverified",
+      "files": [
+        {
+          "path": "labview上位机/动画版/engine/实验记录/20261011_205829_368_S0_静止_c4277d/animation.csv",
+          "bytes": 2027,
+          "sha256": "8d9373ec94ee046b2cc09f6e2d306b00f744e41d49b2bd670ba5540c8bb5e3af"
+        },
+        {
+          "path": "labview上位机/动画版/engine/实验记录/20261011_205829_368_S0_静止_c4277d/display_settings.xml",
+          "bytes": 342,
+          "sha256": "010ff992ee3b0cffccb01658add345bba901538ecdcc57f1fd2529b1b1dd7819"
+        },
+        {
+          "path": "labview上位机/动画版/engine/实验记录/20261011_205829_368_S0_静止_c4277d/serial.bin",
+          "bytes": 0,
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        },
+        {
+          "path": "labview上位机/动画版/engine/实验记录/20261011_205829_368_S0_静止_c4277d/serial_chunks.csv",
+          "bytes": 25,
+          "sha256": "4122a74b6b86dfe6175768fa7b1919903b2555e4d0678db75d84236d831b82a2"
+        },
+        {
+          "path": "labview上位机/动画版/engine/实验记录/20261011_205829_368_S0_静止_c4277d/software_version.txt",
+          "bytes": 133,
+          "sha256": "ed38a10173bcc7eca1e55a61e9d9ffbae6aa1b7664bcd0263a8159acfd4f5f69"
+        },
+        {
+          "path": "labview上位机/动画版/engine/实验记录/20261011_205829_368_S0_静止_c4277d/telemetry.csv",
+          "bytes": 402,
+          "sha256": "dcb3622184ea261ef707583d7ce694c0118c546cb8f460643324e6a32959f90d"
+        }
+      ]
+    },
+    {
+      "session": "data/历史手动标定/01_静止",
+      "classification": "imported-unverified",
+      "files": [
+        {
+          "path": "data/历史手动标定/01_静止/serial_capture_20260912_095835.bin",
+          "bytes": 4792,
+          "sha256": "b40484a911c729db79f2207afb3528233842d6421d4158eea4d98da95ef8abbc"
+        },
+        {
+          "path": "data/历史手动标定/01_静止/serial_capture_20260912_095835.csv",
+          "bytes": 44596,
+          "sha256": "e023b6ec357c7b544a84e675e353fcdd58f9696f3379d1cf8b8922855434f766"
+        },
+        {
+          "path": "data/历史手动标定/01_静止/serial_capture_20260912_095835_report.txt",
+          "bytes": 1377,
+          "sha256": "1bebdf916636861f5b239972c98611fcf85efe06b30e7134ef41bc290e481a75"
+        }
+      ]
+    },
+    {
+      "session": "data/历史手动标定/02_纯倾斜",
+      "classification": "imported-unverified",
+      "files": [
+        {
+          "path": "data/历史手动标定/02_纯倾斜/serial_capture_20260912_100006.bin",
+          "bytes": 2400,
+          "sha256": "c40f82e25bdefc06896ef503e98f4777a8731bbb812963f13c89b5836666093f"
+        },
+        {
+          "path": "data/历史手动标定/02_纯倾斜/serial_capture_20260912_100006.csv",
+          "bytes": 21807,
+          "sha256": "ab070923c2ad2a16bb1ca1056de8e59d3ad1d10bcb80baef3533e77b58825964"
+        },
+        {
+          "path": "data/历史手动标定/02_纯倾斜/serial_capture_20260912_100006_report.txt",
+          "bytes": 1365,
+          "sha256": "15488a3901c00f5b4bef27ef3e82d61b5a21114f79d6928b66c4972d48ff0142"
+        }
+      ]
+    },
+    {
+      "session": "data/历史手动标定/03_水平_1Hz_50mm",
+      "classification": "imported-unverified",
+      "files": [
+        {
+          "path": "data/历史手动标定/03_水平_1Hz_50mm/serial_capture_20260912_100232.bin",
+          "bytes": 2400,
+          "sha256": "e74dc4bf3ca58418e9519fb0aa5e2f73feb3abcb6a15eed6d659783049bb2661"
+        },
+        {
+          "path": "data/历史手动标定/03_水平_1Hz_50mm/serial_capture_20260912_100232.csv",
+          "bytes": 21716,
+          "sha256": "2f8c04f4e2cfab4ef20a3caf0363e26f8d91af7d6807cda29477bfdf3b33b8c1"
+        },
+        {
+          "path": "data/历史手动标定/03_水平_1Hz_50mm/serial_capture_20260912_100232_report.txt",
+          "bytes": 1377,
+          "sha256": "269b0c7f755e26d622a1f902698e61fb581492c4751b04b4732f7e881bc04068"
+        }
+      ]
+    },
+    {
+      "session": "data/历史手动标定/04_垂直_1Hz_50mm",
+      "classification": "imported-unverified",
+      "files": [
+        {
+          "path": "data/历史手动标定/04_垂直_1Hz_50mm/serial_capture_20260912_100354.bin",
+          "bytes": 2392,
+          "sha256": "26778f5e7644455406693e8fde2c53d68b01132de606a5f7a6ef026572b0f436"
+        },
+        {
+          "path": "data/历史手动标定/04_垂直_1Hz_50mm/serial_capture_20260912_100354.csv",
+          "bytes": 21769,
+          "sha256": "dc0c4c0bea2f750e18dc7db519b1b51e1a6524a14f138c6814a5550da0cc5a1c"
+        },
+        {
+          "path": "data/历史手动标定/04_垂直_1Hz_50mm/serial_capture_20260912_100354_report.txt",
+          "bytes": 1376,
+          "sha256": "fcd523bfd48a9fb918c5325e72c581c0242b303326cce4c89dbfee5b0a1960ae"
+        }
+      ]
+    }
+  ]
+}

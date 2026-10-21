@@ -1,0 +1,46 @@
+test_alignment_ambiguity_not_guessed (__main__.DiagnosticTests.test_alignment_ambiguity_not_guessed) ... ok
+test_analysis_invalid_interval_rejected (__main__.DiagnosticTests.test_analysis_invalid_interval_rejected) ... ok
+test_crc_and_resync (__main__.DiagnosticTests.test_crc_and_resync) ... ok
+test_crc_reference (__main__.DiagnosticTests.test_crc_reference) ... ok
+test_decode_file_preserves_end (__main__.DiagnosticTests.test_decode_file_preserves_end) ... ok
+test_exact_alignment_and_animation_join (__main__.DiagnosticTests.test_exact_alignment_and_animation_join) ... ok
+test_fragmentation_every_byte (__main__.DiagnosticTests.test_fragmentation_every_byte) ... ok
+test_gap_and_duplicate (__main__.DiagnosticTests.test_gap_and_duplicate) ... ok
+test_invalid_sensor_excluded (__main__.DiagnosticTests.test_invalid_sensor_excluded) ... ok
+test_layout_units_and_signed (__main__.DiagnosticTests.test_layout_units_and_signed) ... ok
+test_no_baseline_never_qualified (__main__.DiagnosticTests.test_no_baseline_never_qualified) ... ok
+test_random_offset_and_multiple_frames (__main__.DiagnosticTests.test_random_offset_and_multiple_frames) ... ok
+test_ratio_is_same_stage (__main__.DiagnosticTests.test_ratio_is_same_stage) ... ok
+test_report_success_is_not_experimental_pass (__main__.DiagnosticTests.test_report_success_is_not_experimental_pass) ... ok
+test_reset_is_new_session (__main__.DiagnosticTests.test_reset_is_new_session) ... ok
+test_rtc_and_sequence_wrap (__main__.DiagnosticTests.test_rtc_and_sequence_wrap) ... ok
+test_template_columns_and_fixed_profile (__main__.DiagnosticTests.test_template_columns_and_fixed_profile) ... ok
+test_truncated_waits (__main__.DiagnosticTests.test_truncated_waits) ... ok
+
+----------------------------------------------------------------------
+Ran 18 tests in 0.091s
+
+OK
+{
+  "pc_wave_frames": 1,
+  "exact_unique": 0,
+  "ambiguous": 1,
+  "unmatched": 0
+}
+{
+  "frames": 2,
+  "crc_errors": 0,
+  "discarded_bytes": 0,
+  "trailing_bytes": 30,
+  "sessions": 1,
+  "sequence_gaps": 0,
+  "invalid_reads": 0,
+  "clock": "RTC = 32768 / recorded divider; 24-bit wrap; time_s relative to first frame per boot"
+}
+{
+  "pc_wave_frames": 1,
+  "exact_unique": 1,
+  "ambiguous": 0,
+  "unmatched": 0
+}
+C:\Users\ningz\AppData\Local\Temp\tmp5_hduml4\out\��鱨��.md

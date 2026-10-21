@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<DisplaySettings xmlns:xsd="http://www.w3.org/2001/XMLSchema" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">
+  <GainY>1</GainY>
+  <GainZ>1</GainZ>
+  <NoiseY>0.003</NoiseY>
+  <NoiseZ>0.003</NoiseZ>
+  <SmoothingYMs>60</SmoothingYMs>
+  <SmoothingZMs>60</SmoothingZMs>
+</DisplaySettings>

@@ -1,0 +1,22 @@
+﻿Serial capture report
+Port: COM10
+Requested duration: 30 s
+Received bytes: 2400
+Valid frames: 300
+Discarded bytes: 0
+Aligned: True
+Average frame rate: 10.000 frame/s
+CSV: C:\Users\ningz\Desktop\智慧电网\实验标定\02_纯倾斜\serial_capture_20260912_100006.csv
+RAW: C:\Users\ningz\Desktop\智慧电网\实验标定\02_纯倾斜\serial_capture_20260912_100006.bin
+X: mean=0.000000g min=0.000000g max=0.000000g std=0.000000g avg_RMS10=0.000000g max_RMS10=0.000000g
+Y: mean=0.000000g min=0.000000g max=0.000000g std=0.000000g avg_RMS10=0.000000g max_RMS10=0.000000g
+Z: mean=0.000000g min=0.000000g max=0.000000g std=0.000000g avg_RMS10=0.000000g max_RMS10=0.000000g
+First decoded frames:
+    0: t=0.278 X=0.00000 Y=0.00000 Z=0.00000 T=23.25 hex=00 00 00 00 00 00 17 19
+    1: t=0.278 X=0.00000 Y=0.00000 Z=0.00000 T=23.00 hex=00 00 00 00 00 00 17 00
+    2: t=0.278 X=0.00000 Y=0.00000 Z=0.00000 T=23.25 hex=00 00 00 00 00 00 17 19
+    3: t=0.387 X=0.00000 Y=0.00000 Z=0.00000 T=23.00 hex=00 00 00 00 00 00 17 00
+    4: t=0.480 X=0.00000 Y=0.00000 Z=0.00000 T=23.00 hex=00 00 00 00 00 00 17 00
+    5: t=0.588 X=0.00000 Y=0.00000 Z=0.00000 T=23.00 hex=00 00 00 00 00 00 17 00
+    6: t=0.698 X=0.00000 Y=0.00000 Z=0.00000 T=23.50 hex=00 00 00 00 00 00 17 32
+    7: t=0.792 X=0.00000 Y=0.00000 Z=0.00000 T=23.00 hex=00 00 00 00 00 00 17 00

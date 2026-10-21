@@ -1,0 +1,15 @@
+PASS static_rms_green | totalRms=0.000000
+PASS static_frequency_invalid | frequencyValid=False
+PASS frequency_1Hz | estimated=0.9375Hz error=0.0625Hz valid=True
+PASS frequency_2Hz | estimated=1.8750Hz error=0.1250Hz valid=True
+PASS frequency_3Hz | estimated=3.1250Hz error=0.1250Hz valid=True
+PASS amplitude_changes_peak_rms_not_frequency | fLow=1.875 fHigh=1.875 rmsLow=0.0141 rmsHigh=0.0566
+PASS dominant_axis_y | axis=Y
+PASS dominant_axis_z | axis=Z
+PASS impact_peak_and_frequency_invalid | frequency=0.000 valid=False maxPeakY=0.360
+PASS legacy_8byte_decode | ax=1.000 ay=-0.500 az=0.000 seq=7
+PASS legacy_stream_auto_alignment | aligned=True decoded=5 discarded=3 firstAx=1000
+PASS serial_ui_default_no_simulation | source=串口实时 containsSimulation=False serialVisible=True
+PASS thirty_minute_fast_forward | sequence=17999 history=100 frequency=0.938
+PASS csv_replay_deterministic | rows=301
+SUMMARY failures=0

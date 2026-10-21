@@ -1,0 +1,8 @@
+PASS init_all_configuration_read_back
+PASS mismatched_configuration_rejected
+PASS nack_returns_without_hang
+PASS timeout_handles_clock_wrap_and_stops_dma
+PASS stalled_clock_poll_budget_is_finite
+PASS immediate_transfer_error_aborts
+PASS driver_init_failure_is_not_fatal
+PASS recovery_and_signed_six_axis_burst

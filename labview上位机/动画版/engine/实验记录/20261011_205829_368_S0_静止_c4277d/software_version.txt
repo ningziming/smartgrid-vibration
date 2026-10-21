@@ -1,0 +1,3 @@
+AnimationEngine=R1-20260921
+Protocol=V1-W20-F34-H20
+DeviceFirmware=not_verified_by_wire; record flashed build manifest separately

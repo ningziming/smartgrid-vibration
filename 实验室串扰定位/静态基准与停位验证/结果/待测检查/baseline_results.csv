@@ -1,0 +1,2 @@
+﻿condition_id,L_mm,S_mm,validation_max_error_mm,model_valid,status,repeat_count,S_range_mm,acceptance_mm,reason
+S01,,,,,PENDING,0,,,MISSING_MEASUREMENTS

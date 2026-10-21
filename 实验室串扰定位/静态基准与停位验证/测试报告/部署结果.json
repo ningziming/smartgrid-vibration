@@ -1,0 +1,26 @@
+{
+  "created_at": "2026-09-20T11:28:39.7894678+08:00",
+  "destination": "C:\\Users\\ningz\\Desktop\\智慧电网\\IK52832双开发板模拟工程\\实验室串扰定位\\静态基准与停位验证",
+  "copied_files": [
+    "01_设备与现场步骤.md",
+    "02_填表与工具.md",
+    "03_验收与结论.md",
+    "运行离线拟合.bat",
+    "README.md",
+    "tools\\baseline_tools.py",
+    "tools\\run-fit.ps1",
+    "tools\\test_baseline.py",
+    "测试报告\\软件验证.md",
+    "测量表\\conditions.csv",
+    "测量表\\geometry.csv",
+    "测量表\\steady_windows.csv",
+    "测量表\\stop_events.csv",
+    "结果\\待测检查\\baseline_results.csv",
+    "结果\\待测检查\\input_hashes.json",
+    "结果\\待测检查\\report.md"
+  ],
+  "protected_file_count": 65,
+  "protected_files_unchanged": true,
+  "firmware_flashed": false,
+  "hardware_tested": false
+}

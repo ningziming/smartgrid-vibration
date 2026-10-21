@@ -1,0 +1,22 @@
+﻿Serial capture report
+Port: COM10
+Requested duration: 60 s
+Received bytes: 4792
+Valid frames: 599
+Discarded bytes: 0
+Aligned: True
+Average frame rate: 9.983 frame/s
+CSV: C:\Users\ningz\Desktop\智慧电网\实验标定\01_静止\serial_capture_20260912_095835.csv
+RAW: C:\Users\ningz\Desktop\智慧电网\实验标定\01_静止\serial_capture_20260912_095835.bin
+X: mean=-0.000052g min=-0.003418g max=0.004333g std=0.001269g avg_RMS10=0.001176g max_RMS10=0.002148g
+Y: mean=-0.000046g min=-0.003357g max=0.004944g std=0.001318g avg_RMS10=0.001218g max_RMS10=0.002070g
+Z: mean=-0.000111g min=-0.007690g max=0.006653g std=0.002139g avg_RMS10=0.002000g max_RMS10=0.003175g
+First decoded frames:
+    0: t=0.288 X=-0.00018 Y=-0.00323 Z=-0.00092 T=22.50 hex=FF FD FF CB FF F1 16 32
+    1: t=0.288 X=0.00092 Y=0.00098 Z=-0.00201 T=22.25 hex=00 0F 00 10 FF DF 16 19
+    2: t=0.288 X=-0.00104 Y=0.00012 Z=0.00433 T=22.50 hex=FF EF 00 02 00 47 16 32
+    3: t=0.395 X=-0.00159 Y=-0.00287 Z=-0.00098 T=22.50 hex=FF E6 FF D1 FF F0 16 32
+    4: t=0.487 X=-0.00104 Y=0.00055 Z=-0.00220 T=22.50 hex=FF EF 00 09 FF DC 16 32
+    5: t=0.595 X=0.00092 Y=0.00092 Z=0.00043 T=22.50 hex=00 0F 00 0F 00 07 16 32
+    6: t=0.689 X=0.00061 Y=-0.00043 Z=0.00226 T=22.75 hex=00 0A FF F9 00 25 16 4B
+    7: t=0.783 X=-0.00079 Y=-0.00201 Z=0.00189 T=22.25 hex=FF F3 FF DF 00 1F 16 19

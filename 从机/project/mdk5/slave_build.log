@@ -1,0 +1,7 @@
+*** Using Compiler 'V5.06 update 6 (build 750)', folder: 'D:\C51\ARM\ARMCC\Bin'
+Build target 'IK52832_Slave'
+linking...
+Program Size: Code=28080 RO-data=3788 RW-data=372 ZI-data=13036  
+FromELF: creating hex file...
+".\Objects\IK52832_Slave.axf" - 0 Error(s), 0 Warning(s).
+Build Time Elapsed:  00:00:02

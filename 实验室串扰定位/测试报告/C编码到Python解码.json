@@ -1,0 +1,10 @@
+{
+  "frames": 2,
+  "crc_errors": 0,
+  "discarded_bytes": 0,
+  "trailing_bytes": 0,
+  "sessions": 1,
+  "sequence_gaps": 1,
+  "invalid_reads": 1,
+  "clock": "RTC = 32768 / recorded divider; 24-bit wrap; time_s relative to first frame per boot"
+}

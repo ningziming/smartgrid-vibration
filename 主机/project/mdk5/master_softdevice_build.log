@@ -1,0 +1,13 @@
+*** Using Compiler 'V5.06 update 6 (build 750)', folder: 'D:\C51\ARM\ARMCC\Bin'
+Build target 'flash_s132_nrf52_7.2.0_softdevice'
+Before Build - User command #1: attrib +R ..\..\..\SDK\components\softdevice\s132\hex\\*
+assembling arm_startup_nrf52.s...
+compiling system_nrf52.c...
+linking...
+..\..\..\SDK\components\softdevice\s132\hex\s132_nrf52_7.2.0_softdevice.hex: Error: L6218E: Undefined symbol main (referred from entry9a.o).
+Not enough information to list image symbols.
+Not enough information to list load addresses in the image map.
+Finished: 2 information, 0 warning and 1 error messages.
+"..\..\..\SDK\components\softdevice\s132\hex\s132_nrf52_7.2.0_softdevice.hex" - 1 Error(s), 0 Warning(s).
+Target not created.
+Build Time Elapsed:  00:00:02

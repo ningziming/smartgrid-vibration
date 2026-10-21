@@ -1,0 +1,45 @@
+# Keil rebuildable output. Keep SDK .a/.lib dependencies and firmware snapshots.
+**/Objects/
+**/Listings/
+*.o
+*.obj
+*.d
+*.crf
+*.axf
+*.map
+*.lst
+*.uvguix.*
+
+# Local backups remain in the original project, not in new Git history.
+**/备份/
+*.bak
+*.tmp
+*.lnk
+Thumbs.db
+Desktop.ini
+.DS_Store
+.vs/
+.vscode/
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+tools/results/
+**/测试源码/results/
+**/engine/test_csv/
+**/engine/self_test_report.txt
+*.exe
+*.pdb
+*.ilk
+
+# Credentials must never enter the repository.
+.env
+.env.*
+!.env.example
+*.pem
+*.pfx
+*.p12
+id_rsa
+id_ed25519
+
+# CSV, serial.bin, firmware HEX, VI, PDFs and slide decks are intentionally kept.

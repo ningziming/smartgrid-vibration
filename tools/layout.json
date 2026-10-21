@@ -1,0 +1,11 @@
+{
+  "slaveProject": "从机/project/mdk5/IK52832_Slave.uvprojx",
+  "masterProject": "主机/project/mdk5/IK52832_Master.uvprojx",
+  "animationBuild": "labview上位机/动画版/engine/重新编译.ps1",
+  "animationTest": "labview上位机/动画版/engine/SmartGridAnimationSelfTest.exe",
+  "recordings": "labview上位机/动画版/engine/实验记录",
+  "legacyRecordings": "data/历史手动标定",
+  "diagnosticTests": "实验室串扰定位/tools/test_diagnostics.py",
+  "baselineTests": "实验室串扰定位/静态基准与停位验证/tools/test_baseline.py",
+  "firmwareTests": "项目说明文档/结项路线与整改/测试源码/run.ps1"
+}
