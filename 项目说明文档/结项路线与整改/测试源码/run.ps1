@@ -1,4 +1,4 @@
-param([Parameter(Mandatory=$true)][string]$ProjectRoot,
+﻿param([Parameter(Mandatory=$true)][string]$ProjectRoot,
       [string]$Compiler='D:\mingw64\bin\gcc.exe',
       [string]$Output=(Join-Path $PSScriptRoot 'results'))
 $ErrorActionPreference='Stop'
