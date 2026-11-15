@@ -1,4 +1,4 @@
-﻿$ErrorActionPreference = 'Stop'
+$ErrorActionPreference = 'Stop'
 
 $root = Split-Path -Parent $MyInvocation.MyCommand.Path
 $source = Join-Path $root '源代码'
@@ -8,6 +8,7 @@ $compiler = 'C:\Windows\Microsoft.NET\Framework\v4.0.30319\csc.exe'
 $sources = @(
     (Join-Path $source 'MotionModel.cs'),
     (Join-Path $source 'ResponsiveAnimation.cs'),
+    (Join-Path $source 'MlPredictor.cs'),
     (Join-Path $source 'ExperimentRecords.cs'),
     (Join-Path $source 'TelemetryProtocol.cs'),
     (Join-Path $source 'DataEngine.cs'),

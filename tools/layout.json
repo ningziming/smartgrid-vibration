@@ -7,5 +7,6 @@
   "legacyRecordings": "data/历史手动标定",
   "diagnosticTests": "实验室串扰定位/tools/test_diagnostics.py",
   "baselineTests": "实验室串扰定位/静态基准与停位验证/tools/test_baseline.py",
+  "mlTests": "ml/test_ml.py",
   "firmwareTests": "项目说明文档/结项路线与整改/测试源码/run.ps1"
 }

@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Drawing;
+using System.Globalization;
 using System.IO;
 using System.IO.Ports;
 using System.Diagnostics;
@@ -14,6 +15,7 @@ namespace SmartGridAnimation
     {
         private readonly SignalProcessor processor = new SignalProcessor();
         private readonly ResponsiveAnimation response = new ResponsiveAnimation();
+        private readonly MlStatePredictor mlPredictor = new MlStatePredictor();
         private readonly DataEngine engine = new DataEngine();
         private readonly System.Windows.Forms.Timer uiTimer = new System.Windows.Forms.Timer();
         private readonly Dictionary<string, Label> metricValues = new Dictionary<string, Label>();
@@ -85,7 +87,7 @@ namespace SmartGridAnimation
             engine.SampleReady += OnSampleReady;
             engine.FeatureReady += OnFeatureReady;
             engine.StatusChanged += OnEngineStatusChanged;
-            engine.StreamReset += delegate { processor.Reset(); Interlocked.Exchange(ref resetPending, 1); };
+            engine.StreamReset += delegate { processor.Reset(); mlPredictor.Reset(); Interlocked.Exchange(ref resetPending, 1); };
 
             uiTimer.Interval = 40;
             uiTimer.Tick += OnUiTick;
@@ -324,6 +326,10 @@ namespace SmartGridAnimation
             AddMetric(flow, "Y / Z 显示量（%满幅）", "displacement");
             AddMetric(flow, "MCU冲击提示", "impact");
             AddMetric(flow, "运动状态", "motion");
+            AddMetric(flow, "AI 状态识别（MLP+HMM）", "aiRegime");
+            AddMetric(flow, "AI 异常评分（马氏距离）", "aiAnomaly");
+            AddMetric(flow, "5s 趋势预估（Holt）", "aiForecast");
+            AddMetric(flow, "AI 智能预警诊断", "aiWarning");
             AddMetric(flow, "有效帧 / 丢弃字节", "sequence");
             AddMetric(flow, "串口接收速率", "serialRate");
             AddMetric(flow, "串口同步状态", "serialSync");
@@ -523,6 +529,7 @@ namespace SmartGridAnimation
 
         private void OnSampleReady(Sample sample, string source, long packetLossCount)
         {
+            mlPredictor.AddWaveSample(sample);
             processor.AddSample(sample, source, packetLossCount);
         }
 
@@ -644,8 +651,9 @@ namespace SmartGridAnimation
             longitudinalBar.BarColor = stateColor;
             longitudinalBar.Invalidate();
 
-            UpdateMetrics(state, dataAvailable, featureFresh);
-            UpdateStatusBadge(state, dataAvailable, featureFresh, algorithmReady);
+            MlPrediction ml = mlPredictor.Evaluate(state, health, dataAvailable, algorithmReady, dataTime);
+            UpdateMetrics(state, dataAvailable, featureFresh, ml);
+            UpdateStatusBadge(state, dataAvailable, featureFresh, algorithmReady, ml);
             if (engine.IsRunning && health != null && !health.Ready(engine.DataTime))
             {
                 statusBadge.Text = engine.DataTime - health.TimeSeconds > 3 ? "健康状态超时" :
@@ -653,7 +661,7 @@ namespace SmartGridAnimation
                     (health.SensorState != 1 ? "传感器启动中" :
                     (!state.Calibrated ? "标定中" : "分析窗口未完整")));
                 statusBadge.BackColor = Color.FromArgb(255, 242, 204);
-                foreach (string key in new string[] { "peak", "rms", "totalRms" })
+                foreach (string key in new string[] { "peak", "rms", "totalRms", "aiRegime", "aiAnomaly", "aiForecast" })
                     metricValues[key].Text = "无效 / 等待完整窗口";
             }
         }
@@ -672,7 +680,7 @@ namespace SmartGridAnimation
             view.Invalidate();
         }
 
-        private void UpdateMetrics(MotionState state, bool dataAvailable, bool featureFresh)
+        private void UpdateMetrics(MotionState state, bool dataAvailable, bool featureFresh, MlPrediction ml)
         {
             metricValues["acceleration"].Text = string.Format("{0:F4} / {1:F4} / {2:F4} g", state.Ax, state.Ay, state.Az);
             metricValues["peak"].Text = string.Format("{0:F4} / {1:F4} / {2:F4} g", state.PeakX, state.PeakY, state.PeakZ);
@@ -699,6 +707,25 @@ namespace SmartGridAnimation
                  (state.PeakZ > 0.08 && state.PeakZ > 4 * Math.Max(0.001, state.RmsZ)));
             metricValues["impact"].Text = !featureFresh ? "特征过期" : (impact ? "疑似冲击（演示）" : "无冲击提示");
             metricValues["motion"].Text = state.MotionActive ? "存在振动" : "静止 / 微振";
+
+            if (ml == null || ml.GatedByHardware)
+            {
+                metricValues["aiRegime"].Text = "等待就绪";
+                metricValues["aiAnomaly"].Text = "--";
+                metricValues["aiForecast"].Text = "--";
+                metricValues["aiWarning"].Text = ml != null ? ml.WarningMessage : "等待有效数据";
+            }
+            else
+            {
+                metricValues["aiRegime"].Text = string.Format(CultureInfo.InvariantCulture,
+                    "{0} ({1}%)", ml.RegimeLabelZh, (int)Math.Round(ml.Confidence * 100.0));
+                metricValues["aiAnomaly"].Text = string.Format(CultureInfo.InvariantCulture,
+                    "{0:F2} (D={1:F1})", ml.AnomalyScore, ml.MahalanobisDistance);
+                string trendArrow = ml.RmsTrendSlopeGps > 0.0015 ? "↑" : (ml.RmsTrendSlopeGps < -0.0015 ? "↓" : "→");
+                metricValues["aiForecast"].Text = string.Format(CultureInfo.InvariantCulture,
+                    "{0:F4} g {1}", ml.ForecastRms5sG, trendArrow);
+                metricValues["aiWarning"].Text = ml.WarningMessage;
+            }
             SerialStatistics serial = engine.GetSerialStatistics();
             if (engine.Mode == SourceMode.Serial)
             {
@@ -723,7 +750,7 @@ namespace SmartGridAnimation
         }
 
         private void UpdateStatusBadge(MotionState state, bool dataAvailable,
-                                       bool featureFresh, bool algorithmReady)
+                                       bool featureFresh, bool algorithmReady, MlPrediction ml)
         {
             if (!engine.IsRunning)
             {
@@ -774,6 +801,31 @@ namespace SmartGridAnimation
                 statusBadge.BackColor = Color.FromArgb(224, 228, 232);
                 statusBadge.ForeColor = Color.FromArgb(82, 91, 100);
                 return;
+            }
+
+            if (ml != null && !ml.GatedByHardware)
+            {
+                if (ml.AlertLevel == MlAlertLevel.Critical)
+                {
+                    statusBadge.Text = "告警 · " + ml.RegimeLabelZh;
+                    statusBadge.BackColor = Color.FromArgb(251, 224, 222);
+                    statusBadge.ForeColor = Color.FromArgb(164, 47, 43);
+                    return;
+                }
+                if (ml.AlertLevel == MlAlertLevel.Warning)
+                {
+                    statusBadge.Text = "预警 · " + ml.RegimeLabelZh;
+                    statusBadge.BackColor = Color.FromArgb(255, 242, 204);
+                    statusBadge.ForeColor = Color.FromArgb(132, 92, 10);
+                    return;
+                }
+                if (ml.AlertLevel == MlAlertLevel.Attention)
+                {
+                    statusBadge.Text = ml.IsPredictiveEarlyWarning ? "超前关注·上升" : ("关注 · " + ml.RegimeLabelZh);
+                    statusBadge.BackColor = Color.FromArgb(220, 235, 248);
+                    statusBadge.ForeColor = Color.FromArgb(30, 93, 145);
+                    return;
+                }
             }
 
             if (state.TotalRms < 0.02)
@@ -827,6 +879,7 @@ namespace SmartGridAnimation
         private void ResetAnimation()
         {
             response.Reset();
+            mlPredictor.Reset();
             previousDataTime = engine.DataTime;
         }
 

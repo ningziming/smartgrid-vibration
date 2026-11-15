@@ -35,6 +35,7 @@ namespace SmartGridAnimation
             TestSerialUiIsDefault();
             TestThirtyMinuteFastForward();
             TestCsvDeterminism(workingDirectory);
+            TestMachineLearningPredictor();
 
             results.Add("SUMMARY failures=" + failures);
             string report = string.Join(Environment.NewLine, results.ToArray());
@@ -463,6 +464,84 @@ namespace SmartGridAnimation
                 string.Format(CultureInfo.InvariantCulture,
                     "sequence={0} history={1} frequency={2:F3}",
                     state.Sequence, history.X.Length, state.MainFrequencyHz));
+        }
+
+        private static void TestMachineLearningPredictor()
+        {
+            var predictor = new MlStatePredictor();
+            double[] stillVec = new double[]
+            {
+                0.0014, 0.0014, 0.0019, 0.0027, 0.0038, 0.0038, 0.0052, 0.0052,
+                2.5, 1.8, 0.0, 0.0, 0.42, 0.96, 0.2, 0.0
+            };
+            MlPrediction stillPred = predictor.PredictFromVector(1.0, stillVec, true, true, true, 0);
+            Check("ml_stationary_normal",
+                stillPred.Regime == MlRegime.Stationary &&
+                stillPred.AlertLevel == MlAlertLevel.Normal &&
+                stillPred.AnomalyScore < 0.05 &&
+                !stillPred.GatedByHardware,
+                string.Format(CultureInfo.InvariantCulture,
+                    "regime={0} alert={1} anom={2:F4}",
+                    stillPred.Regime, stillPred.AlertLevel, stillPred.AnomalyScore));
+
+            predictor.Reset();
+            double[] gallopVec = new double[]
+            {
+                0.035, 0.110, 0.095, 0.149, 0.080, 0.240, 0.210, 0.240,
+                2.2, 1.9, 1.8, 0.75, 0.53, 0.99, 1.5, 0.02
+            };
+            MlPrediction gallopPred = predictor.PredictFromVector(2.0, gallopVec, true, true, true, 0);
+            Check("ml_galloping_warning_or_critical",
+                gallopPred.Regime == MlRegime.Galloping &&
+                (gallopPred.AlertLevel == MlAlertLevel.Warning || gallopPred.AlertLevel == MlAlertLevel.Critical) &&
+                gallopPred.AnomalyScore > 0.75,
+                string.Format(CultureInfo.InvariantCulture,
+                    "regime={0} alert={1} anom={2:F4}",
+                    gallopPred.Regime, gallopPred.AlertLevel, gallopPred.AnomalyScore));
+
+            predictor.Reset();
+            double[] impactVec = new double[]
+            {
+                0.030, 0.045, 0.040, 0.067, 0.090, 0.280, 0.180, 0.280,
+                6.2, 7.5, 0.0, 0.0, 0.53, 0.99, 1.2, 0.06
+            };
+            MlPrediction impactPred = predictor.PredictFromVector(3.0, impactVec, true, true, true, 0);
+            Check("ml_transient_impact_critical",
+                impactPred.Regime == MlRegime.TransientImpact &&
+                impactPred.AlertLevel == MlAlertLevel.Critical,
+                string.Format(CultureInfo.InvariantCulture,
+                    "regime={0} alert={1} msg={2}",
+                    impactPred.Regime, impactPred.AlertLevel, impactPred.WarningMessage));
+
+            predictor.Reset();
+            bool sawPredictiveEarlyWarning = false;
+            for (int step = 0; step < 15; step++)
+            {
+                double t = step * 1.0;
+                double ry = step < 3 ? 0.0015 : (0.0015 + (step - 2) * 0.0040);
+                double rz = step < 3 ? 0.0018 : (0.0018 + (step - 2) * 0.0022);
+                double rx = 0.25 * ry;
+                double trms = Math.Sqrt(rx * rx + ry * ry + rz * rz);
+                double[] rampVec = new double[]
+                {
+                    rx, ry, rz, trms, rx * 1.45, ry * 1.45, rz * 1.45, Math.Max(ry, rz) * 1.45,
+                    1.45, 1.6, step >= 4 ? 1.5 : 0.0, step >= 4 ? 0.75 : 0.0,
+                    ry / (ry + rz + 0.0005), (2.0 * ry * rz) / (ry * ry + rz * rz + 1e-6),
+                    0.3, step < 3 ? 0.0 : 0.0046
+                };
+                MlPrediction p = predictor.PredictFromVector(t, rampVec, true, true, true, 0);
+                if (trms < 0.045 && p.IsPredictiveEarlyWarning && p.ForecastRms5sG > trms)
+                {
+                    sawPredictiveEarlyWarning = true;
+                }
+            }
+            Check("ml_predictive_5s_early_warning", sawPredictiveEarlyWarning,
+                "5s Holt forecast triggers predictive warning before static 0.045g threshold.");
+
+            MlPrediction gatedPred = predictor.PredictFromVector(10.0, gallopVec, false, true, false, 0);
+            Check("ml_hardware_gate_blocks_false_inference",
+                gatedPred.GatedByHardware && gatedPred.Confidence == 0.0,
+                "Uncalibrated/faulted state is gated.");
         }
 
         private static MotionState RunScenario(double frequency, double amplitude, string axis, bool impact)

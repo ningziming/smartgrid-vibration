@@ -25,7 +25,7 @@ if ([string]::IsNullOrEmpty($Python)) {
     }
 }
 if ([string]::IsNullOrEmpty($Python)) { throw 'Python 3 was not found. Supply -Python with its executable path.' }
-foreach ($relative in @($layout.diagnosticTests, $layout.baselineTests)) {
+foreach ($relative in @($layout.diagnosticTests, $layout.baselineTests, $layout.mlTests)) {
     & $Python (Join-Path $root $relative)
     if ($LASTEXITCODE -ne 0) { throw "Python tests failed: $relative" }
 }
