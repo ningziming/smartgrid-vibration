@@ -510,8 +510,8 @@ namespace SmartGridAnimation
                 impactPred.Regime == MlRegime.TransientImpact &&
                 impactPred.AlertLevel == MlAlertLevel.Critical,
                 string.Format(CultureInfo.InvariantCulture,
-                    "regime={0} alert={1} msg={2}",
-                    impactPred.Regime, impactPred.AlertLevel, impactPred.WarningMessage));
+                    "regime={0} alert={1} anom={2:F4}",
+                    impactPred.Regime, impactPred.AlertLevel, impactPred.AnomalyScore));
 
             predictor.Reset();
             bool sawPredictiveEarlyWarning = false;
