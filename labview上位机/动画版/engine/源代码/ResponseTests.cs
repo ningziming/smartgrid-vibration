@@ -115,7 +115,7 @@ namespace SmartGridAnimation
                 engine.FeatureReady += delegate { Interlocked.Increment(ref featureCount); };
                 engine.StreamReset += delegate { Interlocked.Increment(ref resets); };
                 engine.Start();
-                WaitUntil(() => engine.GetCsvPaused(), 2000);
+                WaitUntil(() => engine.GetCsvPaused() && waveCount >= 5 && featureCount >= 1, 2000);
                 check("event_replay_worker_preserves_two_rates", waveCount == 5 && featureCount == 1, "5 waves / 1 real feature event; no fabricated features.");
                 double time = engine.DataTime; Thread.Sleep(30);
                 check("replay_end_freezes_source_clock", Math.Abs(engine.DataTime - time) < 0.000001, "Pause excludes wall time from feature age.");
