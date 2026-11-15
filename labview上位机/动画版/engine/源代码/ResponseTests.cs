@@ -214,7 +214,10 @@ namespace SmartGridAnimation
                     }
                 }
                 TabControl tabs = FindTabs(form);
-                tabs.SelectedIndex = 2;
+                if (tabs != null && tabs.TabCount > 2)
+                {
+                    tabs.SelectedIndex = 2;
+                }
                 Application.DoEvents();
                 using (var bitmap = new Bitmap(form.Width, form.Height))
                 {
@@ -224,9 +227,11 @@ namespace SmartGridAnimation
                 form.Close();
             }
             using (var view = new ConductorViewControl { Size = new Size(540, 310), DataAvailable = true,
-                DisplacementNormalized = 0.18, FrequencyHz = 2, ViewMode = ConductorViewMode.Side })
+                DisplacementNormalized = 0.18, FrequencyHz = 2.4, RmsG = 0.035, PeakG = 0.08, AxisActive = true,
+                ViewMode = ConductorViewMode.Side })
             using (var bitmap = new Bitmap(view.Width, view.Height))
             {
+                for (int step = 0; step < 8; step++) view.StepAnimation(0.02);
                 view.DrawToBitmap(bitmap, view.ClientRectangle);
                 bitmap.Save(Path.Combine(directory, "side_response.png"));
             }

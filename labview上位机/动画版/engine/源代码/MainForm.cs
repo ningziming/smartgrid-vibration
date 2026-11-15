@@ -1,10 +1,10 @@
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.Drawing;
 using System.Globalization;
 using System.IO;
 using System.IO.Ports;
-using System.Diagnostics;
 using System.Linq;
 using System.Threading;
 using System.Windows.Forms;
@@ -27,6 +27,7 @@ namespace SmartGridAnimation
         private NumericUpDown gainYInput, gainZInput, noiseYInput, noiseZInput;
         private CheckBox laboratoryMode;
         private ComboBox smoothingYInput, smoothingZInput;
+        private ComboBox visualBoostCombo;
         private TextBox experimentLabel;
         private Label recordingLabel;
         private int resetPending;
@@ -43,6 +44,7 @@ namespace SmartGridAnimation
         private Label statusDetail;
         private Panel csvPanel;
         private Panel serialPanel;
+        private Panel aiBannerPanel;
 
         private ConductorViewControl topView;
         private ConductorViewControl sideView;
@@ -69,11 +71,11 @@ namespace SmartGridAnimation
 
         public MainForm()
         {
-            Text = "输电线振动可视化 - 动画版";
+            Text = "输电线智能振动监测与 AI 预警工作台 - 动画版";
             StartPosition = FormStartPosition.CenterScreen;
             MinimumSize = new Size(1180, 760);
             Size = new Size(1480, 900);
-            BackColor = Color.FromArgb(244, 246, 248);
+            BackColor = Color.FromArgb(241, 245, 249);
             Font = new Font("Microsoft YaHei UI", 9.0f);
 
             BuildInterface();
@@ -89,7 +91,7 @@ namespace SmartGridAnimation
             engine.StatusChanged += OnEngineStatusChanged;
             engine.StreamReset += delegate { processor.Reset(); mlPredictor.Reset(); Interlocked.Exchange(ref resetPending, 1); };
 
-            uiTimer.Interval = 40;
+            uiTimer.Interval = 20;
             uiTimer.Tick += OnUiTick;
             uiTimer.Start();
 
@@ -99,6 +101,7 @@ namespace SmartGridAnimation
         private void BuildInterface()
         {
             Controls.Add(BuildMainArea());
+            Controls.Add(BuildRightDashboard());
             Controls.Add(BuildLeftPanel());
             Controls.Add(BuildHeader());
         }
@@ -107,41 +110,40 @@ namespace SmartGridAnimation
         {
             var header = new Panel();
             header.Dock = DockStyle.Top;
-            header.Height = 76;
-            header.BackColor = Color.White;
-            header.Padding = new Padding(22, 12, 22, 10);
+            header.Height = 64;
+            header.BackColor = Color.FromArgb(15, 23, 42);
+            header.Padding = new Padding(18, 10, 18, 8);
 
             var title = new Label();
             title.AutoSize = true;
-            title.Text = "输电线振动数据可视化";
-            title.Font = new Font("Microsoft YaHei UI", 18.0f, FontStyle.Bold);
-            title.ForeColor = Color.FromArgb(31, 43, 55);
-            title.Location = new Point(22, 10);
+            title.Text = "输电线智能振动监测与 AI 预警终端";
+            title.Font = new Font("Microsoft YaHei UI", 15.0f, FontStyle.Bold);
+            title.ForeColor = Color.White;
+            title.Location = new Point(18, 8);
 
             var subtitle = new Label();
             subtitle.AutoSize = true;
-            subtitle.Text = "主机串口实测  |  波形 / 特征 / 健康状态  |  115200 8N1";
-            subtitle.Font = new Font("Microsoft YaHei UI", 9.0f);
-            subtitle.ForeColor = Color.FromArgb(101, 111, 121);
-            subtitle.Location = new Point(24, 48);
+            subtitle.Text = "一屏全览工作台  |  主机串口实测 (115200 8N1) & CSV 回放  |  双轴多模态柔性动画  |  MLP+HMM 状态估计与 5s 超前预警";
+            subtitle.Font = new Font("Microsoft YaHei UI", 8.5f);
+            subtitle.ForeColor = Color.FromArgb(148, 163, 184);
+            subtitle.Location = new Point(20, 39);
 
             statusBadge = new Label();
             statusBadge.Anchor = AnchorStyles.Top | AnchorStyles.Right;
             statusBadge.TextAlign = ContentAlignment.MiddleCenter;
-            statusBadge.Font = new Font("Microsoft YaHei UI", 9.0f, FontStyle.Bold);
-            statusBadge.Size = new Size(150, 32);
-            statusBadge.Location = new Point(header.Width - 174, 21);
-            statusBadge.BackColor = Color.FromArgb(224, 228, 232);
-            statusBadge.ForeColor = Color.FromArgb(82, 91, 100);
+            statusBadge.Font = new Font("Microsoft YaHei UI", 9.5f, FontStyle.Bold);
+            statusBadge.Size = new Size(168, 34);
+            statusBadge.Location = new Point(header.Width - 188, 15);
+            statusBadge.BackColor = Color.FromArgb(51, 65, 85);
+            statusBadge.ForeColor = Color.FromArgb(226, 232, 240);
             statusBadge.Text = "等待启动";
-            statusBadge.Anchor = AnchorStyles.Top | AnchorStyles.Right;
 
             header.Controls.Add(title);
             header.Controls.Add(subtitle);
             header.Controls.Add(statusBadge);
             header.Resize += delegate
             {
-                statusBadge.Left = header.ClientSize.Width - statusBadge.Width - 22;
+                statusBadge.Left = header.ClientSize.Width - statusBadge.Width - 18;
             };
             return header;
         }
@@ -150,245 +152,538 @@ namespace SmartGridAnimation
         {
             var outer = new Panel();
             outer.Dock = DockStyle.Left;
-            outer.Width = 310;
-            outer.Padding = new Padding(14, 14, 8, 14);
-            outer.BackColor = Color.FromArgb(244, 246, 248);
+            outer.Width = 288;
+            outer.Padding = new Padding(10, 10, 6, 10);
+            outer.BackColor = Color.FromArgb(241, 245, 249);
+            outer.AutoScroll = true;
 
-            var tabs = new TabControl();
-            tabs.Dock = DockStyle.Fill;
-            tabs.Font = new Font("Microsoft YaHei UI", 9.0f);
+            var stack = new FlowLayoutPanel();
+            stack.Dock = DockStyle.Fill;
+            stack.FlowDirection = FlowDirection.TopDown;
+            stack.WrapContents = false;
+            stack.AutoScroll = true;
+            stack.Padding = new Padding(0);
 
-            var sourceTab = new TabPage("数据源");
-            sourceTab.BackColor = Color.White;
-            sourceTab.Padding = new Padding(12);
-            sourceTab.Controls.Add(BuildSourceControls());
+            stack.Controls.Add(BuildSourceCard());
+            stack.Controls.Add(BuildDisplayCard());
 
-            var featureTab = new TabPage("实时特征");
-            featureTab.BackColor = Color.White;
-            featureTab.Padding = new Padding(12);
-            featureTab.Controls.Add(BuildFeatureControls());
-
-            tabs.TabPages.Add(sourceTab);
-            tabs.TabPages.Add(featureTab);
-            var displayTab = new TabPage("实验参数");
-            displayTab.BackColor = Color.White;
-            displayTab.Padding = new Padding(12);
-            displayTab.Controls.Add(BuildDisplayControls());
-            tabs.TabPages.Add(displayTab);
-            outer.Controls.Add(tabs);
+            outer.Controls.Add(stack);
             return outer;
         }
 
-        private Control BuildSourceControls()
+        private Control BuildSourceCard()
         {
-            var flow = new FlowLayoutPanel();
-            flow.Dock = DockStyle.Fill;
-            flow.FlowDirection = FlowDirection.TopDown;
-            flow.WrapContents = false;
-            flow.AutoScroll = true;
-            flow.Padding = new Padding(0, 4, 0, 0);
+            var card = CreateCardPanel(266, "1. 数据源与采集控制", Color.FromArgb(37, 99, 235));
+            var flow = CreateCardContentFlow(250);
+
+            var topGrid = new TableLayoutPanel();
+            topGrid.Width = 248;
+            topGrid.Height = 46;
+            topGrid.ColumnCount = 2;
+            topGrid.RowCount = 2;
+            topGrid.Margin = new Padding(0, 0, 0, 4);
+            topGrid.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 48.0f));
+            topGrid.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 52.0f));
+            topGrid.RowStyles.Add(new RowStyle(SizeType.Absolute, 18.0f));
+            topGrid.RowStyles.Add(new RowStyle(SizeType.Absolute, 26.0f));
 
             sourceCombo = new ComboBox();
             sourceCombo.DropDownStyle = ComboBoxStyle.DropDownList;
-            sourceCombo.Width = 246;
+            sourceCombo.Dock = DockStyle.Fill;
             sourceCombo.Items.AddRange(new object[] { "串口实时", "CSV 回放" });
             sourceCombo.SelectedIndex = 0;
             sourceCombo.SelectedIndexChanged += delegate { UpdateSourcePanels(); };
-            AddField(flow, "数据源", sourceCombo);
+
+            experimentLabel = new TextBox();
+            experimentLabel.Dock = DockStyle.Fill;
+            experimentLabel.MaxLength = 40;
+            experimentLabel.Text = "S0_静止";
+
+            topGrid.Controls.Add(CreateFieldCaption("数据源模式"), 0, 0);
+            topGrid.Controls.Add(CreateFieldCaption("本次实验名称"), 1, 0);
+            topGrid.Controls.Add(sourceCombo, 0, 1);
+            topGrid.Controls.Add(experimentLabel, 1, 1);
+            flow.Controls.Add(topGrid);
 
             serialPanel = BuildSerialPanel();
             flow.Controls.Add(serialPanel);
             csvPanel = BuildCsvPanel();
             flow.Controls.Add(csvPanel);
 
-            startButton = CreateCommandButton("开始实测", Color.FromArgb(30, 112, 181));
-            startButton.Width = 246;
-            startButton.Click += OnStartStop;
-            flow.Controls.Add(startButton);
+            var actionRow = new TableLayoutPanel();
+            actionRow.Width = 248;
+            actionRow.Height = 36;
+            actionRow.ColumnCount = 2;
+            actionRow.RowCount = 1;
+            actionRow.Margin = new Padding(0, 4, 0, 4);
+            actionRow.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 58.0f));
+            actionRow.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 42.0f));
 
-            experimentLabel = new TextBox();
-            experimentLabel.Width = 246;
-            experimentLabel.MaxLength = 40;
-            experimentLabel.Text = "S0_静止";
-            AddField(flow, "本次实验名称", experimentLabel);
-            var recordingsButton = CreateCommandButton("打开实验记录", Color.FromArgb(90, 101, 112));
-            recordingsButton.Width = 246;
-            recordingsButton.Click += delegate {
+            startButton = CreateCommandButton("开始实测", Color.FromArgb(37, 99, 235));
+            startButton.Dock = DockStyle.Fill;
+            startButton.Margin = new Padding(0, 0, 4, 0);
+            startButton.Click += OnStartStop;
+
+            var recordingsButton = CreateCommandButton("打开记录", Color.FromArgb(71, 85, 105));
+            recordingsButton.Dock = DockStyle.Fill;
+            recordingsButton.Margin = new Padding(4, 0, 0, 0);
+            recordingsButton.Click += delegate
+            {
                 string path = engine.RecordingPath ?? Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "实验记录");
                 Directory.CreateDirectory(path);
                 Process.Start("explorer.exe", "\"" + path + "\"");
             };
-            flow.Controls.Add(recordingsButton);
+
+            actionRow.Controls.Add(startButton, 0, 0);
+            actionRow.Controls.Add(recordingsButton, 1, 0);
+            flow.Controls.Add(actionRow);
+
             recordingLabel = new Label();
-            recordingLabel.Width = 246; recordingLabel.Height = 64;
+            recordingLabel.Width = 248;
+            recordingLabel.Height = 20;
+            recordingLabel.Font = new Font("Microsoft YaHei UI", 8.2f);
+            recordingLabel.ForeColor = Color.FromArgb(71, 85, 105);
+            recordingLabel.AutoEllipsis = true;
             recordingLabel.Text = "记录：未开始";
             flow.Controls.Add(recordingLabel);
 
             statusDetail = new Label();
-            statusDetail.Width = 246;
-            statusDetail.Height = 54;
-            statusDetail.Padding = new Padding(0, 8, 0, 0);
-            statusDetail.ForeColor = Color.FromArgb(98, 108, 118);
-            statusDetail.Text = "选择主机串口后点击“开始实测”。";
+            statusDetail.Width = 248;
+            statusDetail.Height = 52;
+            statusDetail.BackColor = Color.FromArgb(248, 250, 252);
+            statusDetail.Padding = new Padding(6, 4, 6, 4);
+            statusDetail.Font = new Font("Microsoft YaHei UI", 8.0f);
+            statusDetail.ForeColor = Color.FromArgb(71, 85, 105);
+            statusDetail.Text = "选择主机串口后点击“开始实测”，或切换至 CSV 回放。";
             flow.Controls.Add(statusDetail);
-            return flow;
+
+            card.Controls.Add(flow);
+            return card;
+        }
+
+        private Panel BuildSerialPanel()
+        {
+            var panel = new Panel();
+            panel.Width = 248;
+            panel.Height = 96;
+            panel.BackColor = Color.FromArgb(248, 250, 252);
+            panel.Padding = new Padding(6, 4, 6, 4);
+            panel.Margin = new Padding(0, 2, 0, 2);
+
+            var grid = new TableLayoutPanel();
+            grid.Dock = DockStyle.Fill;
+            grid.ColumnCount = 2;
+            grid.RowCount = 4;
+            grid.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 68.0f));
+            grid.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 32.0f));
+            grid.RowStyles.Add(new RowStyle(SizeType.Absolute, 17.0f));
+            grid.RowStyles.Add(new RowStyle(SizeType.Absolute, 27.0f));
+            grid.RowStyles.Add(new RowStyle(SizeType.Absolute, 17.0f));
+            grid.RowStyles.Add(new RowStyle(SizeType.Absolute, 27.0f));
+
+            portCombo = new ComboBox();
+            portCombo.DropDownStyle = ComboBoxStyle.DropDownList;
+            portCombo.Dock = DockStyle.Fill;
+            portCombo.Margin = new Padding(0, 1, 4, 1);
+
+            refreshPortsButton = CreateCommandButton("刷新", Color.FromArgb(100, 116, 139));
+            refreshPortsButton.Dock = DockStyle.Fill;
+            refreshPortsButton.Height = 24;
+            refreshPortsButton.Margin = new Padding(2, 1, 0, 1);
+            refreshPortsButton.Font = new Font("Microsoft YaHei UI", 8.2f, FontStyle.Bold);
+            refreshPortsButton.Click += delegate { RefreshSerialPorts(); };
+
+            protocolCombo = new ComboBox();
+            protocolCombo.DropDownStyle = ComboBoxStyle.DropDownList;
+            protocolCombo.Dock = DockStyle.Fill;
+            protocolCombo.Items.AddRange(new object[] { "正式协议（CRC校验）", "旧8字节（兼容）" });
+            protocolCombo.SelectedIndex = 0;
+
+            var portLabel = CreateFieldCaption("串口端口 (115200 8N1)");
+            grid.SetColumnSpan(portLabel, 2);
+            grid.Controls.Add(portLabel, 0, 0);
+            grid.Controls.Add(portCombo, 0, 1);
+            grid.Controls.Add(refreshPortsButton, 1, 1);
+
+            var protoLabel = CreateFieldCaption("通信协议");
+            grid.SetColumnSpan(protoLabel, 2);
+            grid.Controls.Add(protoLabel, 0, 2);
+            grid.SetColumnSpan(protocolCombo, 2);
+            grid.Controls.Add(protocolCombo, 0, 3);
+
+            panel.Controls.Add(grid);
+            return panel;
         }
 
         private Panel BuildCsvPanel()
         {
-            var panel = CreateSectionPanel(246, 252);
-            var flow = CreateInnerFlow();
+            var panel = new Panel();
+            panel.Width = 248;
+            panel.Height = 128;
+            panel.BackColor = Color.FromArgb(248, 250, 252);
+            panel.Padding = new Padding(6, 4, 6, 4);
+            panel.Margin = new Padding(0, 2, 0, 2);
 
-            csvLoadButton = CreateCommandButton("选择 CSV", Color.FromArgb(30, 112, 181));
-            csvLoadButton.Width = 216;
+            var flow = new FlowLayoutPanel();
+            flow.Dock = DockStyle.Fill;
+            flow.FlowDirection = FlowDirection.TopDown;
+            flow.WrapContents = false;
+
+            var fileRow = new TableLayoutPanel();
+            fileRow.Width = 234;
+            fileRow.Height = 28;
+            fileRow.ColumnCount = 2;
+            fileRow.RowCount = 1;
+            fileRow.Margin = new Padding(0, 0, 0, 2);
+            fileRow.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 86.0f));
+            fileRow.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100.0f));
+
+            csvLoadButton = CreateCommandButton("选择 CSV", Color.FromArgb(37, 99, 235));
+            csvLoadButton.Dock = DockStyle.Fill;
+            csvLoadButton.Height = 26;
+            csvLoadButton.Font = new Font("Microsoft YaHei UI", 8.2f, FontStyle.Bold);
             csvLoadButton.Click += OnLoadCsv;
-            flow.Controls.Add(csvLoadButton);
 
             csvFileLabel = new Label();
-            csvFileLabel.Width = 216;
-            csvFileLabel.Height = 42;
+            csvFileLabel.Dock = DockStyle.Fill;
+            csvFileLabel.TextAlign = ContentAlignment.MiddleLeft;
+            csvFileLabel.AutoEllipsis = true;
             csvFileLabel.Text = "尚未选择文件";
-            csvFileLabel.ForeColor = Color.FromArgb(98, 108, 118);
-            flow.Controls.Add(csvFileLabel);
+            csvFileLabel.ForeColor = Color.FromArgb(71, 85, 105);
 
+            fileRow.Controls.Add(csvLoadButton, 0, 0);
+            fileRow.Controls.Add(csvFileLabel, 1, 0);
+            flow.Controls.Add(fileRow);
+
+            var speedRow = new TableLayoutPanel();
+            speedRow.Width = 234;
+            speedRow.Height = 28;
+            speedRow.ColumnCount = 2;
+            speedRow.RowCount = 1;
+            speedRow.Margin = new Padding(0, 2, 0, 4);
+            speedRow.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 48.0f));
+            speedRow.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 52.0f));
+
+            var speedCap = CreateFieldCaption("回放倍速 (x)");
+            speedCap.Dock = DockStyle.Fill;
+            speedCap.TextAlign = ContentAlignment.MiddleLeft;
             csvSpeedInput = CreateDecimalInput(0.1M, 10.0M, 1.0M, 1);
+            csvSpeedInput.Dock = DockStyle.Fill;
             csvSpeedInput.ValueChanged += delegate { engine.SetCsvSpeed((double)csvSpeedInput.Value); };
-            AddField(flow, "回放倍速", csvSpeedInput);
+            speedRow.Controls.Add(speedCap, 0, 0);
+            speedRow.Controls.Add(csvSpeedInput, 1, 0);
+            flow.Controls.Add(speedRow);
 
-            var row = new FlowLayoutPanel();
-            row.Width = 220;
-            row.Height = 38;
-            row.WrapContents = false;
-            csvPauseButton = CreateCommandButton("暂停", Color.FromArgb(90, 101, 112));
-            csvPauseButton.Width = 102;
+            var ctrlRow = new TableLayoutPanel();
+            ctrlRow.Width = 234;
+            ctrlRow.Height = 28;
+            ctrlRow.ColumnCount = 2;
+            ctrlRow.RowCount = 1;
+            ctrlRow.Margin = new Padding(0);
+            ctrlRow.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50.0f));
+            ctrlRow.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50.0f));
+
+            csvPauseButton = CreateCommandButton("暂停", Color.FromArgb(100, 116, 139));
+            csvPauseButton.Dock = DockStyle.Fill;
+            csvPauseButton.Margin = new Padding(0, 0, 3, 0);
+            csvPauseButton.Font = new Font("Microsoft YaHei UI", 8.2f, FontStyle.Bold);
             csvPauseButton.Click += delegate
             {
                 engine.SetCsvPaused(!engine.GetCsvPaused());
                 csvPauseButton.Text = engine.GetCsvPaused() ? "继续" : "暂停";
             };
-            csvRestartButton = CreateCommandButton("重新开始", Color.FromArgb(90, 101, 112));
-            csvRestartButton.Width = 108;
+
+            csvRestartButton = CreateCommandButton("重新开始", Color.FromArgb(100, 116, 139));
+            csvRestartButton.Dock = DockStyle.Fill;
+            csvRestartButton.Margin = new Padding(3, 0, 0, 0);
+            csvRestartButton.Font = new Font("Microsoft YaHei UI", 8.2f, FontStyle.Bold);
             csvRestartButton.Click += delegate { engine.RestartCsv(); };
-            row.Controls.Add(csvPauseButton);
-            row.Controls.Add(csvRestartButton);
-            flow.Controls.Add(row);
-            panel.Controls.Add(flow);
-            return panel;
-        }
 
-        private Panel BuildSerialPanel()
-        {
-            var panel = CreateSectionPanel(246, 132);
-            var flow = CreateInnerFlow();
-
-            portCombo = new ComboBox();
-            portCombo.DropDownStyle = ComboBoxStyle.DropDownList;
-            portCombo.Width = 142;
-            refreshPortsButton = CreateCommandButton("刷新", Color.FromArgb(90, 101, 112));
-            refreshPortsButton.Width = 66;
-            refreshPortsButton.Click += delegate { RefreshSerialPorts(); };
-
-            var row = new FlowLayoutPanel();
-            row.Width = 220;
-            row.Height = 34;
-            row.WrapContents = false;
-            row.Controls.Add(portCombo);
-            row.Controls.Add(refreshPortsButton);
-            AddField(flow, "串口 (115200, 8N1)", row);
-            protocolCombo = new ComboBox();
-            protocolCombo.DropDownStyle = ComboBoxStyle.DropDownList;
-            protocolCombo.Width = 220;
-            protocolCombo.Items.AddRange(new object[] { "正式协议（CRC校验）", "旧8字节（兼容）" });
-            protocolCombo.SelectedIndex = 0;
-            AddField(flow, "协议", protocolCombo);
+            ctrlRow.Controls.Add(csvPauseButton, 0, 0);
+            ctrlRow.Controls.Add(csvRestartButton, 1, 0);
+            flow.Controls.Add(ctrlRow);
 
             panel.Controls.Add(flow);
             return panel;
         }
 
-        private Control BuildFeatureControls()
+        private Control BuildDisplayCard()
         {
-            var flow = new FlowLayoutPanel();
-            flow.Dock = DockStyle.Fill;
-            flow.FlowDirection = FlowDirection.TopDown;
-            flow.WrapContents = false;
-            flow.AutoScroll = true;
-            flow.Padding = new Padding(0, 5, 0, 0);
+            var card = CreateCardPanel(266, "2. 实验与动画参数 (同屏常驻)", Color.FromArgb(16, 185, 129));
+            var flow = CreateCardContentFlow(250);
 
-            AddMetric(flow, "AX / AY / AZ", "acceleration");
-            AddMetric(flow, "Peak X / Y / Z", "peak");
-            AddMetric(flow, "RMS X / Y / Z", "rms");
-            AddMetric(flow, "RMS 总值", "totalRms");
-            AddMetric(flow, "主频（正式协议：MCU）", "frequency");
-            AddMetric(flow, "各轴频率 X / Y / Z", "axisFrequency");
-            AddMetric(flow, "主导轴", "dominant");
-            AddMetric(flow, "Y / Z 独立响应", "motionPlane");
-            AddMetric(flow, "Y / Z 显示量（%满幅）", "displacement");
-            AddMetric(flow, "MCU冲击提示", "impact");
-            AddMetric(flow, "运动状态", "motion");
-            AddMetric(flow, "AI 状态识别（MLP+HMM）", "aiRegime");
-            AddMetric(flow, "AI 异常评分（马氏距离）", "aiAnomaly");
-            AddMetric(flow, "5s 趋势预估（Holt）", "aiForecast");
-            AddMetric(flow, "AI 智能预警诊断", "aiWarning");
-            AddMetric(flow, "有效帧 / 丢弃字节", "sequence");
-            AddMetric(flow, "串口接收速率", "serialRate");
-            AddMetric(flow, "串口同步状态", "serialSync");
-
-            longitudinalBar = new LongitudinalBarControl();
-            longitudinalBar.Width = 242;
-            flow.Controls.Add(longitudinalBar);
-
-            return flow;
-        }
-
-        private Control BuildDisplayControls()
-        {
-            var flow = CreateInnerFlow(); flow.AutoScroll = true;
-            laboratoryMode = new CheckBox { Text = "单轴串扰定位实验", Checked = true, AutoSize = true };
+            laboratoryMode = new CheckBox
+            {
+                Text = "单轴串扰定位模式 (锁定标准参数)",
+                Checked = true,
+                AutoSize = true,
+                ForeColor = Color.FromArgb(30, 41, 59),
+                Margin = new Padding(0, 2, 0, 6)
+            };
             flow.Controls.Add(laboratoryMode);
+
             gainYInput = CreateDecimalInput(0.01M, 20M, 1M, 2);
             gainZInput = CreateDecimalInput(0.01M, 20M, 1M, 2);
             noiseYInput = CreateDecimalInput(0.0001M, 0.2M, 0.003M, 4);
             noiseZInput = CreateDecimalInput(0.0001M, 0.2M, 0.003M, 4);
             noiseYInput.Increment = noiseZInput.Increment = 0.0001M;
-            smoothingYInput = SmoothingCombo(); smoothingZInput = SmoothingCombo();
-            AddField(flow, "Y 显示增益", gainYInput); AddField(flow, "Z 显示增益", gainZInput);
-            AddField(flow, "Y 开启阈值 (g)", noiseYInput); AddField(flow, "Z 开启阈值 (g)", noiseZInput);
-            AddField(flow, "Y 平滑时间 (ms)", smoothingYInput); AddField(flow, "Z 平滑时间 (ms)", smoothingZInput);
-            var save = CreateCommandButton("保存显示参数", Color.FromArgb(30, 112, 181));
-            save.Width = 216;
-            save.Click += delegate {
-                try { ReadSettings().Save(settingsPath); statusDetail.Text = "显示参数已保存"; }
+            smoothingYInput = SmoothingCombo();
+            smoothingZInput = SmoothingCombo();
+
+            var paramGrid = new TableLayoutPanel();
+            paramGrid.Width = 248;
+            paramGrid.Height = 144;
+            paramGrid.ColumnCount = 2;
+            paramGrid.RowCount = 6;
+            paramGrid.Margin = new Padding(0, 0, 0, 4);
+            paramGrid.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50.0f));
+            paramGrid.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50.0f));
+            for (int r = 0; r < 3; r++)
+            {
+                paramGrid.RowStyles.Add(new RowStyle(SizeType.Absolute, 18.0f));
+                paramGrid.RowStyles.Add(new RowStyle(SizeType.Absolute, 29.0f));
+            }
+
+            paramGrid.Controls.Add(CreateFieldCaption("Y 轴显示增益"), 0, 0);
+            paramGrid.Controls.Add(CreateFieldCaption("Z 轴显示增益"), 1, 0);
+            paramGrid.Controls.Add(gainYInput, 0, 1);
+            paramGrid.Controls.Add(gainZInput, 1, 1);
+
+            paramGrid.Controls.Add(CreateFieldCaption("Y 开启阈值 (g)"), 0, 2);
+            paramGrid.Controls.Add(CreateFieldCaption("Z 开启阈值 (g)"), 1, 2);
+            paramGrid.Controls.Add(noiseYInput, 0, 3);
+            paramGrid.Controls.Add(noiseZInput, 1, 3);
+
+            paramGrid.Controls.Add(CreateFieldCaption("Y 平滑时间 (ms)"), 0, 4);
+            paramGrid.Controls.Add(CreateFieldCaption("Z 平滑时间 (ms)"), 1, 4);
+            paramGrid.Controls.Add(smoothingYInput, 0, 5);
+            paramGrid.Controls.Add(smoothingZInput, 1, 5);
+            flow.Controls.Add(paramGrid);
+
+            var boostRow = new TableLayoutPanel();
+            boostRow.Width = 248;
+            boostRow.Height = 28;
+            boostRow.ColumnCount = 2;
+            boostRow.RowCount = 1;
+            boostRow.Margin = new Padding(0, 2, 0, 6);
+            boostRow.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 46.0f));
+            boostRow.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 54.0f));
+
+            var boostLabel = CreateFieldCaption("动画灵动增强");
+            boostLabel.Dock = DockStyle.Fill;
+            boostLabel.TextAlign = ContentAlignment.MiddleLeft;
+
+            visualBoostCombo = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList, Dock = DockStyle.Fill };
+            visualBoostCombo.Items.AddRange(new object[]
+            {
+                "1.0x 标准比例",
+                "1.6x 灵动增强 (推荐)",
+                "2.4x 敏锐微振",
+                "3.2x 强效放大"
+            });
+            visualBoostCombo.SelectedIndex = 1;
+            visualBoostCombo.SelectedIndexChanged += delegate { ApplyVisualBoost(); };
+
+            boostRow.Controls.Add(boostLabel, 0, 0);
+            boostRow.Controls.Add(visualBoostCombo, 1, 0);
+            flow.Controls.Add(boostRow);
+
+            var btnRow = new TableLayoutPanel();
+            btnRow.Width = 248;
+            btnRow.Height = 30;
+            btnRow.ColumnCount = 3;
+            btnRow.RowCount = 1;
+            btnRow.Margin = new Padding(0, 2, 0, 2);
+            btnRow.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 40.0f));
+            btnRow.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 30.0f));
+            btnRow.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 30.0f));
+
+            var save = CreateCommandButton("保存参数", Color.FromArgb(37, 99, 235));
+            save.Dock = DockStyle.Fill;
+            save.Margin = new Padding(0, 0, 3, 0);
+            save.Font = new Font("Microsoft YaHei UI", 8.2f, FontStyle.Bold);
+            save.Click += delegate
+            {
+                try { ReadSettings().Save(settingsPath); statusDetail.Text = "显示参数已保存至 display_settings.xml"; }
                 catch (Exception ex) { MessageBox.Show(this, ex.Message, "保存失败"); }
             };
-            flow.Controls.Add(save);
-            laboratoryMode.CheckedChanged += delegate {
+
+            var fitNoiseBtn = CreateCommandButton("静止拟合", Color.FromArgb(100, 116, 139));
+            fitNoiseBtn.Dock = DockStyle.Fill;
+            fitNoiseBtn.Margin = new Padding(2, 0, 2, 0);
+            fitNoiseBtn.Font = new Font("Microsoft YaHei UI", 8.0f, FontStyle.Bold);
+            fitNoiseBtn.Click += delegate { FitFromRecording("静止噪声"); };
+
+            var fitGainBtn = CreateCommandButton("增益拟合", Color.FromArgb(100, 116, 139));
+            fitGainBtn.Dock = DockStyle.Fill;
+            fitGainBtn.Margin = new Padding(3, 0, 0, 0);
+            fitGainBtn.Font = new Font("Microsoft YaHei UI", 8.0f, FontStyle.Bold);
+            fitGainBtn.Click += delegate { FitFromRecording("Y轴增益"); };
+
+            btnRow.Controls.Add(save, 0, 0);
+            btnRow.Controls.Add(fitNoiseBtn, 1, 0);
+            btnRow.Controls.Add(fitGainBtn, 2, 0);
+            flow.Controls.Add(btnRow);
+
+            laboratoryMode.CheckedChanged += delegate
+            {
                 if (!laboratoryMode.Checked) return;
-                var settings = ReadSettings(); settings.ApplyLaboratoryProfile(); SetSettings(settings);
+                var settings = ReadSettings();
+                settings.ApplyLaboratoryProfile();
+                SetSettings(settings);
             };
-            return flow;
+
+            card.Controls.Add(flow);
+            return card;
+        }
+
+        private Control BuildRightDashboard()
+        {
+            var outer = new Panel();
+            outer.Dock = DockStyle.Right;
+            outer.Width = 342;
+            outer.Padding = new Padding(6, 10, 10, 10);
+            outer.BackColor = Color.FromArgb(241, 245, 249);
+            outer.AutoScroll = true;
+
+            var stack = new FlowLayoutPanel();
+            stack.Dock = DockStyle.Fill;
+            stack.FlowDirection = FlowDirection.TopDown;
+            stack.WrapContents = false;
+            stack.AutoScroll = true;
+            stack.Padding = new Padding(0);
+
+            // Card A: AI State Estimation & 5s Early Warning
+            var aiCard = CreateCardPanel(320, "AI 智能诊断与 5s 趋势预警", Color.FromArgb(124, 58, 237));
+            var aiFlow = CreateCardContentFlow(304);
+
+            aiBannerPanel = new Panel();
+            aiBannerPanel.Width = 302;
+            aiBannerPanel.Height = 46;
+            aiBannerPanel.BackColor = Color.FromArgb(243, 244, 246);
+            aiBannerPanel.Padding = new Padding(8, 4, 8, 4);
+            aiBannerPanel.Margin = new Padding(0, 0, 0, 6);
+
+            var aiWarnTitle = new Label();
+            aiWarnTitle.Text = "AI 智能预警诊断";
+            aiWarnTitle.AutoSize = true;
+            aiWarnTitle.Font = new Font("Microsoft YaHei UI", 7.8f, FontStyle.Bold);
+            aiWarnTitle.ForeColor = Color.FromArgb(100, 116, 139);
+            aiWarnTitle.Location = new Point(8, 4);
+
+            var aiWarnValue = new Label();
+            aiWarnValue.Text = "等待有效数据";
+            aiWarnValue.Location = new Point(8, 21);
+            aiWarnValue.Size = new Size(286, 20);
+            aiWarnValue.AutoEllipsis = true;
+            aiWarnValue.Font = new Font("Microsoft YaHei UI", 9.0f, FontStyle.Bold);
+            aiWarnValue.ForeColor = Color.FromArgb(30, 41, 59);
+            metricValues["aiWarning"] = aiWarnValue;
+
+            aiBannerPanel.Controls.Add(aiWarnTitle);
+            aiBannerPanel.Controls.Add(aiWarnValue);
+            aiFlow.Controls.Add(aiBannerPanel);
+
+            var aiGrid = CreateTwoColumnMetricGrid(302, 2);
+            AddMetricTile(aiGrid, 0, 0, "AI 状态识别 (MLP+HMM)", "aiRegime");
+            AddMetricTile(aiGrid, 1, 0, "5s 趋势预估 (Holt)", "aiForecast");
+            AddMetricTile(aiGrid, 0, 1, "AI 异常评分 (马氏)", "aiAnomaly");
+            AddMetricTile(aiGrid, 1, 1, "运动状态判定", "motion");
+            aiFlow.Controls.Add(aiGrid);
+            aiCard.Controls.Add(aiFlow);
+            stack.Controls.Add(aiCard);
+
+            // Card B: Tri-Axis Real-time Features
+            var featCard = CreateCardPanel(320, "三轴振动实时特征 (1Hz 窗口 / 10Hz 波形)", Color.FromArgb(37, 99, 235));
+            var featFlow = CreateCardContentFlow(304);
+            AddWideMetricTile(featFlow, 302, "瞬时加速度 AX / AY / AZ", "acceleration");
+            AddWideMetricTile(featFlow, 302, "三轴峰值 Peak X / Y / Z", "peak");
+            AddWideMetricTile(featFlow, 302, "三轴有效值 RMS X / Y / Z", "rms");
+
+            var featGrid = CreateTwoColumnMetricGrid(302, 2);
+            AddMetricTile(featGrid, 0, 0, "合成总值 Total RMS", "totalRms");
+            AddMetricTile(featGrid, 1, 0, "主导轴向", "dominant");
+            AddMetricTile(featGrid, 0, 1, "MCU 主频", "frequency");
+            AddMetricTile(featGrid, 1, 1, "各轴频率 X/Y/Z", "axisFrequency");
+            featFlow.Controls.Add(featGrid);
+            featCard.Controls.Add(featFlow);
+            stack.Controls.Add(featCard);
+
+            // Card C: Dual-Axis Response & Impact
+            var respCard = CreateCardPanel(320, "双轴振型响应与冲击监测", Color.FromArgb(16, 185, 129));
+            var respFlow = CreateCardContentFlow(304);
+            var respGrid = CreateTwoColumnMetricGrid(302, 2);
+            AddMetricTile(respGrid, 0, 0, "Y / Z 独立响应", "motionPlane");
+            AddMetricTile(respGrid, 1, 0, "Y / Z 显示满幅比", "displacement");
+            AddMetricTile(respGrid, 0, 1, "MCU 冲击提示", "impact");
+            AddMetricTile(respGrid, 1, 1, "有效帧 / 丢弃", "sequence");
+            respFlow.Controls.Add(respGrid);
+
+            longitudinalBar = new LongitudinalBarControl();
+            longitudinalBar.Width = 302;
+            longitudinalBar.Margin = new Padding(0, 4, 0, 2);
+            respFlow.Controls.Add(longitudinalBar);
+            respCard.Controls.Add(respFlow);
+            stack.Controls.Add(respCard);
+
+            // Card D: Link & Protocol Telemetry
+            var linkCard = CreateCardPanel(320, "通信链路与同步状态", Color.FromArgb(100, 116, 139));
+            var linkFlow = CreateCardContentFlow(304);
+            var linkGrid = CreateTwoColumnMetricGrid(302, 1);
+            AddMetricTile(linkGrid, 0, 0, "串口接收速率", "serialRate");
+            AddMetricTile(linkGrid, 1, 0, "串口同步状态", "serialSync");
+            linkFlow.Controls.Add(linkGrid);
+            linkCard.Controls.Add(linkFlow);
+            stack.Controls.Add(linkCard);
+
+            outer.Controls.Add(stack);
+            return outer;
+        }
+
+        private void ApplyVisualBoost()
+        {
+            if (visualBoostCombo == null || topView == null || sideView == null) return;
+            double boost = 1.6;
+            if (visualBoostCombo.SelectedIndex == 0) boost = 1.0;
+            else if (visualBoostCombo.SelectedIndex == 1) boost = 1.6;
+            else if (visualBoostCombo.SelectedIndex == 2) boost = 2.4;
+            else if (visualBoostCombo.SelectedIndex == 3) boost = 3.2;
+            topView.VisualBoost = boost;
+            sideView.VisualBoost = boost;
+            topView.Invalidate();
+            sideView.Invalidate();
         }
 
         private static ComboBox SmoothingCombo()
         {
-            var combo = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList, Width = 216 };
-            combo.Items.AddRange(new object[] { 40, 60, 80 }); combo.SelectedIndex = 1;
+            var combo = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList, Dock = DockStyle.Fill, Margin = new Padding(0, 1, 4, 2) };
+            combo.Items.AddRange(new object[] { 40, 60, 80 });
+            combo.SelectedIndex = 1;
             return combo;
         }
 
         private DisplaySettings ReadSettings()
         {
-            displaySettings = new DisplaySettings { GainY = (double)gainYInput.Value, GainZ = (double)gainZInput.Value,
-                NoiseY = (double)noiseYInput.Value, NoiseZ = (double)noiseZInput.Value,
-                SmoothingYMs = (int)smoothingYInput.SelectedItem, SmoothingZMs = (int)smoothingZInput.SelectedItem };
+            displaySettings = new DisplaySettings
+            {
+                GainY = (double)gainYInput.Value,
+                GainZ = (double)gainZInput.Value,
+                NoiseY = (double)noiseYInput.Value,
+                NoiseZ = (double)noiseZInput.Value,
+                SmoothingYMs = (int)smoothingYInput.SelectedItem,
+                SmoothingZMs = (int)smoothingZInput.SelectedItem
+            };
             return displaySettings;
         }
 
         private void SetSettings(DisplaySettings settings)
         {
-            gainYInput.Value = (decimal)settings.GainY; gainZInput.Value = (decimal)settings.GainZ;
-            noiseYInput.Value = (decimal)settings.NoiseY; noiseZInput.Value = (decimal)settings.NoiseZ;
-            smoothingYInput.SelectedItem = settings.SmoothingYMs; smoothingZInput.SelectedItem = settings.SmoothingZMs;
+            gainYInput.Value = (decimal)settings.GainY;
+            gainZInput.Value = (decimal)settings.GainZ;
+            noiseYInput.Value = (decimal)settings.NoiseY;
+            noiseZInput.Value = (decimal)settings.NoiseZ;
+            smoothingYInput.SelectedItem = settings.SmoothingYMs;
+            smoothingZInput.SelectedItem = settings.SmoothingZMs;
             displaySettings = settings;
         }
 
@@ -400,8 +695,13 @@ namespace SmartGridAnimation
                 try
                 {
                     DisplaySettings proposed = DisplayFitting.Fit(ExperimentCsv.Load(dialog.FileName), ReadSettings(), mode);
-                    string detail = string.Format("Y/Z增益：{0:F2} / {1:F2}\r\nY/Z阈值：{2:F4} / {3:F4} g\r\n应用此初步建议？", proposed.GainY, proposed.GainZ, proposed.NoiseY, proposed.NoiseZ);
-                    if (MessageBox.Show(this, detail, "实测记录拟合", MessageBoxButtons.YesNo) == DialogResult.Yes) SetSettings(proposed);
+                    string detail = string.Format("Y/Z增益：{0:F2} / {1:F2}\r\nY/Z阈值：{2:F4} / {3:F4} g\r\n应用此初步建议？",
+                        proposed.GainY, proposed.GainZ, proposed.NoiseY, proposed.NoiseZ);
+                    if (MessageBox.Show(this, detail, "实测记录拟合", MessageBoxButtons.YesNo) == DialogResult.Yes)
+                    {
+                        laboratoryMode.Checked = false;
+                        SetSettings(proposed);
+                    }
                 }
                 catch (Exception ex) { MessageBox.Show(this, ex.Message, "拟合未完成"); }
             }
@@ -411,15 +711,15 @@ namespace SmartGridAnimation
         {
             var outer = new Panel();
             outer.Dock = DockStyle.Fill;
-            outer.Padding = new Padding(8, 14, 14, 14);
-            outer.BackColor = Color.FromArgb(244, 246, 248);
+            outer.Padding = new Padding(4, 10, 4, 10);
+            outer.BackColor = Color.FromArgb(241, 245, 249);
 
             var layout = new TableLayoutPanel();
             layout.Dock = DockStyle.Fill;
             layout.RowCount = 2;
             layout.ColumnCount = 1;
-            layout.RowStyles.Add(new RowStyle(SizeType.Percent, 48.0f));
-            layout.RowStyles.Add(new RowStyle(SizeType.Percent, 52.0f));
+            layout.RowStyles.Add(new RowStyle(SizeType.Percent, 53.0f));
+            layout.RowStyles.Add(new RowStyle(SizeType.Percent, 47.0f));
 
             var views = new TableLayoutPanel();
             views.Dock = DockStyle.Fill;
@@ -427,17 +727,17 @@ namespace SmartGridAnimation
             views.RowCount = 1;
             views.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50.0f));
             views.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50.0f));
-            views.Padding = new Padding(0, 0, 0, 8);
+            views.Padding = new Padding(0, 0, 0, 6);
 
             topView = new ConductorViewControl();
             topView.Dock = DockStyle.Fill;
             topView.ViewMode = ConductorViewMode.Top;
-            topView.Margin = new Padding(0, 0, 5, 0);
+            topView.Margin = new Padding(0, 0, 4, 0);
 
             sideView = new ConductorViewControl();
             sideView.Dock = DockStyle.Fill;
             sideView.ViewMode = ConductorViewMode.Side;
-            sideView.Margin = new Padding(5, 0, 0, 0);
+            sideView.Margin = new Padding(4, 0, 0, 0);
 
             views.Controls.Add(topView, 0, 0);
             views.Controls.Add(sideView, 1, 0);
@@ -458,7 +758,7 @@ namespace SmartGridAnimation
             {
                 engine.Stop();
                 startButton.Text = "开始实测";
-                startButton.BackColor = Color.FromArgb(30, 112, 181);
+                startButton.BackColor = Color.FromArgb(37, 99, 235);
                 return;
             }
 
@@ -471,7 +771,7 @@ namespace SmartGridAnimation
                 previousDataTime = engine.DataTime;
                 recordingLabel.Text = engine.RecordingPath == null ? "回放：未新增采集记录" : "记录：" + Path.GetFileName(engine.RecordingPath);
                 startButton.Text = "停止";
-                startButton.BackColor = Color.FromArgb(181, 63, 60);
+                startButton.BackColor = Color.FromArgb(220, 38, 38);
             }
             catch (Exception ex)
             {
@@ -498,7 +798,7 @@ namespace SmartGridAnimation
                 engine.SetCsvSpeed((double)csvSpeedInput.Value);
                 if (string.IsNullOrEmpty(loadedCsvPath))
                 {
-                    throw new InvalidOperationException("请先选择 CSV 文件。" );
+                    throw new InvalidOperationException("请先选择 CSV 文件。");
                 }
             }
         }
@@ -554,7 +854,7 @@ namespace SmartGridAnimation
                     if (!engine.IsRunning)
                     {
                         startButton.Text = "开始实测";
-                        startButton.BackColor = Color.FromArgb(30, 112, 181);
+                        startButton.BackColor = Color.FromArgb(37, 99, 235);
                     }
                 });
             }
@@ -637,12 +937,15 @@ namespace SmartGridAnimation
             bool animationAvailable = dataAvailable && algorithmReady;
             Color stateColor = GetStateColor(state.TotalRms, animationAvailable);
             topView.UsesMcuFeatures = sideView.UsesMcuFeatures = state.FormalProtocol;
+            double visualStepDt = paused ? 0.0 : dt;
             ConfigureConductor(topView, response.Y.Output,
                 featureFresh && state.FrequencyYValid ? state.FrequencyYHz : 0,
-                stateColor, animationAvailable);
+                state.VibrationAy, state.RmsY, state.PeakY, response.Y.Active,
+                stateColor, animationAvailable, visualStepDt);
             ConfigureConductor(sideView, response.Z.Output,
                 featureFresh && state.FrequencyZValid ? state.FrequencyZHz : 0,
-                stateColor, animationAvailable);
+                state.VibrationAz, state.RmsZ, state.PeakZ, response.Z.Active,
+                stateColor, animationAvailable, visualStepDt);
             engine.RecordAnimation(state, dataAvailable, algorithmReady, response, displaySettings);
 
             triAxisPlot.SetHistory(processor.GetHistory(100));
@@ -661,22 +964,36 @@ namespace SmartGridAnimation
                     (health.SensorState != 1 ? "传感器启动中" :
                     (!state.Calibrated ? "标定中" : "分析窗口未完整")));
                 statusBadge.BackColor = Color.FromArgb(255, 242, 204);
+                statusBadge.ForeColor = Color.FromArgb(132, 92, 10);
                 foreach (string key in new string[] { "peak", "rms", "totalRms", "aiRegime", "aiAnomaly", "aiForecast" })
                     metricValues[key].Text = "无效 / 等待完整窗口";
             }
         }
 
-        private void ConfigureConductor(
+        private static void ConfigureConductor(
             ConductorViewControl view,
             double displacementNormalized,
             double frequencyHz,
+            double instantG,
+            double rmsG,
+            double peakG,
+            bool axisActive,
             Color color,
-            bool available)
+            bool available,
+            double stepDt)
         {
             view.DisplacementNormalized = displacementNormalized;
             view.MotionColor = color;
             view.DataAvailable = available;
             view.FrequencyHz = frequencyHz;
+            view.InstantAccelerationG = instantG;
+            view.RmsG = rmsG;
+            view.PeakG = peakG;
+            view.AxisActive = axisActive;
+            if (stepDt > 0.0)
+            {
+                view.StepAnimation(stepDt);
+            }
             view.Invalidate();
         }
 
@@ -714,6 +1031,7 @@ namespace SmartGridAnimation
                 metricValues["aiAnomaly"].Text = "--";
                 metricValues["aiForecast"].Text = "--";
                 metricValues["aiWarning"].Text = ml != null ? ml.WarningMessage : "等待有效数据";
+                if (aiBannerPanel != null) aiBannerPanel.BackColor = Color.FromArgb(241, 245, 249);
             }
             else
             {
@@ -725,6 +1043,13 @@ namespace SmartGridAnimation
                 metricValues["aiForecast"].Text = string.Format(CultureInfo.InvariantCulture,
                     "{0:F4} g {1}", ml.ForecastRms5sG, trendArrow);
                 metricValues["aiWarning"].Text = ml.WarningMessage;
+                if (aiBannerPanel != null)
+                {
+                    if (ml.AlertLevel == MlAlertLevel.Critical) aiBannerPanel.BackColor = Color.FromArgb(254, 226, 226);
+                    else if (ml.AlertLevel == MlAlertLevel.Warning) aiBannerPanel.BackColor = Color.FromArgb(254, 243, 199);
+                    else if (ml.AlertLevel == MlAlertLevel.Attention) aiBannerPanel.BackColor = Color.FromArgb(219, 234, 254);
+                    else aiBannerPanel.BackColor = Color.FromArgb(209, 250, 229);
+                }
             }
             SerialStatistics serial = engine.GetSerialStatistics();
             if (engine.Mode == SourceMode.Serial)
@@ -745,7 +1070,7 @@ namespace SmartGridAnimation
 
             foreach (Label label in metricValues.Values)
             {
-                label.ForeColor = dataAvailable ? Color.FromArgb(37, 48, 58) : Color.FromArgb(145, 151, 157);
+                label.ForeColor = dataAvailable ? Color.FromArgb(15, 23, 42) : Color.FromArgb(148, 163, 184);
             }
         }
 
@@ -755,51 +1080,51 @@ namespace SmartGridAnimation
             if (!engine.IsRunning)
             {
                 statusBadge.Text = "已停止";
-                statusBadge.BackColor = Color.FromArgb(224, 228, 232);
-                statusBadge.ForeColor = Color.FromArgb(82, 91, 100);
+                statusBadge.BackColor = Color.FromArgb(51, 65, 85);
+                statusBadge.ForeColor = Color.FromArgb(226, 232, 240);
                 return;
             }
             if (!dataAvailable)
             {
                 statusBadge.Text = "等待数据";
-                statusBadge.BackColor = Color.FromArgb(224, 228, 232);
-                statusBadge.ForeColor = Color.FromArgb(82, 91, 100);
+                statusBadge.BackColor = Color.FromArgb(51, 65, 85);
+                statusBadge.ForeColor = Color.FromArgb(226, 232, 240);
                 return;
             }
 
             if (state.FormalProtocol && !featureFresh)
             {
                 statusBadge.Text = "特征超时";
-                statusBadge.BackColor = Color.FromArgb(224, 228, 232);
-                statusBadge.ForeColor = Color.FromArgb(82, 91, 100);
+                statusBadge.BackColor = Color.FromArgb(71, 85, 105);
+                statusBadge.ForeColor = Color.White;
                 return;
             }
             if (state.FormalProtocol && state.CalibrationFailed)
             {
                 statusBadge.Text = "标定失败·重试中";
-                statusBadge.BackColor = Color.FromArgb(251, 224, 222);
-                statusBadge.ForeColor = Color.FromArgb(164, 47, 43);
+                statusBadge.BackColor = Color.FromArgb(254, 226, 226);
+                statusBadge.ForeColor = Color.FromArgb(185, 28, 28);
                 return;
             }
             if (state.FormalProtocol && !state.Calibrated)
             {
                 statusBadge.Text = "标定中";
-                statusBadge.BackColor = Color.FromArgb(220, 235, 248);
-                statusBadge.ForeColor = Color.FromArgb(30, 93, 145);
+                statusBadge.BackColor = Color.FromArgb(219, 234, 254);
+                statusBadge.ForeColor = Color.FromArgb(29, 78, 216);
                 return;
             }
             if (state.FormalProtocol && !state.AttitudeValid)
             {
                 statusBadge.Text = "姿态无效";
-                statusBadge.BackColor = Color.FromArgb(255, 242, 204);
-                statusBadge.ForeColor = Color.FromArgb(132, 92, 10);
+                statusBadge.BackColor = Color.FromArgb(254, 243, 199);
+                statusBadge.ForeColor = Color.FromArgb(180, 83, 9);
                 return;
             }
             if (!algorithmReady)
             {
                 statusBadge.Text = "等待算法";
-                statusBadge.BackColor = Color.FromArgb(224, 228, 232);
-                statusBadge.ForeColor = Color.FromArgb(82, 91, 100);
+                statusBadge.BackColor = Color.FromArgb(71, 85, 105);
+                statusBadge.ForeColor = Color.White;
                 return;
             }
 
@@ -808,22 +1133,22 @@ namespace SmartGridAnimation
                 if (ml.AlertLevel == MlAlertLevel.Critical)
                 {
                     statusBadge.Text = "告警 · " + ml.RegimeLabelZh;
-                    statusBadge.BackColor = Color.FromArgb(251, 224, 222);
-                    statusBadge.ForeColor = Color.FromArgb(164, 47, 43);
+                    statusBadge.BackColor = Color.FromArgb(254, 226, 226);
+                    statusBadge.ForeColor = Color.FromArgb(185, 28, 28);
                     return;
                 }
                 if (ml.AlertLevel == MlAlertLevel.Warning)
                 {
                     statusBadge.Text = "预警 · " + ml.RegimeLabelZh;
-                    statusBadge.BackColor = Color.FromArgb(255, 242, 204);
-                    statusBadge.ForeColor = Color.FromArgb(132, 92, 10);
+                    statusBadge.BackColor = Color.FromArgb(254, 243, 199);
+                    statusBadge.ForeColor = Color.FromArgb(180, 83, 9);
                     return;
                 }
                 if (ml.AlertLevel == MlAlertLevel.Attention)
                 {
                     statusBadge.Text = ml.IsPredictiveEarlyWarning ? "超前关注·上升" : ("关注 · " + ml.RegimeLabelZh);
-                    statusBadge.BackColor = Color.FromArgb(220, 235, 248);
-                    statusBadge.ForeColor = Color.FromArgb(30, 93, 145);
+                    statusBadge.BackColor = Color.FromArgb(219, 234, 254);
+                    statusBadge.ForeColor = Color.FromArgb(29, 78, 216);
                     return;
                 }
             }
@@ -831,20 +1156,20 @@ namespace SmartGridAnimation
             if (state.TotalRms < 0.02)
             {
                 statusBadge.Text = "正常";
-                statusBadge.BackColor = Color.FromArgb(219, 241, 229);
-                statusBadge.ForeColor = Color.FromArgb(25, 116, 70);
+                statusBadge.BackColor = Color.FromArgb(209, 250, 229);
+                statusBadge.ForeColor = Color.FromArgb(4, 120, 87);
             }
             else if (state.TotalRms < 0.05)
             {
                 statusBadge.Text = "预警";
-                statusBadge.BackColor = Color.FromArgb(255, 242, 204);
-                statusBadge.ForeColor = Color.FromArgb(132, 92, 10);
+                statusBadge.BackColor = Color.FromArgb(254, 243, 199);
+                statusBadge.ForeColor = Color.FromArgb(180, 83, 9);
             }
             else
             {
                 statusBadge.Text = "异常";
-                statusBadge.BackColor = Color.FromArgb(251, 224, 222);
-                statusBadge.ForeColor = Color.FromArgb(164, 47, 43);
+                statusBadge.BackColor = Color.FromArgb(254, 226, 226);
+                statusBadge.ForeColor = Color.FromArgb(185, 28, 28);
             }
         }
 
@@ -880,6 +1205,8 @@ namespace SmartGridAnimation
         {
             response.Reset();
             mlPredictor.Reset();
+            if (topView != null) topView.ResetVisualState();
+            if (sideView != null) sideView.ResetVisualState();
             previousDataTime = engine.DataTime;
         }
 
@@ -889,24 +1216,133 @@ namespace SmartGridAnimation
             engine.Dispose();
         }
 
-        private static Panel CreateSectionPanel(int width, int height)
+        private static Panel CreateCardPanel(int width, string title, Color accentColor)
         {
-            var panel = new Panel();
-            panel.Width = width;
-            panel.Height = height;
-            panel.BackColor = Color.White;
-            panel.Margin = new Padding(0, 6, 0, 8);
-            return panel;
+            var card = new Panel();
+            card.Width = width;
+            card.AutoSize = true;
+            card.AutoSizeMode = AutoSizeMode.GrowAndShrink;
+            card.BackColor = Color.White;
+            card.Margin = new Padding(0, 0, 0, 8);
+            card.Padding = new Padding(8, 30, 8, 8);
+
+            card.Paint += delegate(object sender, PaintEventArgs e)
+            {
+                Graphics g = e.Graphics;
+                Rectangle r = card.ClientRectangle;
+                using (var borderPen = new Pen(Color.FromArgb(214, 222, 231), 1.0f))
+                using (var barBrush = new SolidBrush(accentColor))
+                using (var headerBg = new SolidBrush(Color.FromArgb(248, 250, 252)))
+                using (var titleFont = new Font("Microsoft YaHei UI", 9.0f, FontStyle.Bold))
+                using (var titleBrush = new SolidBrush(Color.FromArgb(15, 23, 42)))
+                {
+                    g.FillRectangle(headerBg, 1, 1, Math.Max(0, r.Width - 2), 26);
+                    g.FillRectangle(barBrush, 1, 1, 4, 26);
+                    g.DrawRectangle(borderPen, 0, 0, Math.Max(0, r.Width - 1), Math.Max(0, r.Height - 1));
+                    g.DrawString(title, titleFont, titleBrush, 10, 5);
+                }
+            };
+            return card;
         }
 
-        private static FlowLayoutPanel CreateInnerFlow()
+        private static FlowLayoutPanel CreateCardContentFlow(int width)
         {
             var flow = new FlowLayoutPanel();
-            flow.Dock = DockStyle.Fill;
+            flow.Width = width;
+            flow.AutoSize = true;
+            flow.AutoSizeMode = AutoSizeMode.GrowAndShrink;
             flow.FlowDirection = FlowDirection.TopDown;
             flow.WrapContents = false;
-            flow.Padding = new Padding(0, 4, 0, 0);
+            flow.Margin = new Padding(0);
+            flow.Padding = new Padding(0);
             return flow;
+        }
+
+        private static Label CreateFieldCaption(string text)
+        {
+            var label = new Label();
+            label.Text = text;
+            label.AutoSize = true;
+            label.Font = new Font("Microsoft YaHei UI", 8.0f);
+            label.ForeColor = Color.FromArgb(100, 116, 139);
+            label.Margin = new Padding(0, 1, 0, 1);
+            return label;
+        }
+
+        private static TableLayoutPanel CreateTwoColumnMetricGrid(int width, int rows)
+        {
+            var grid = new TableLayoutPanel();
+            grid.Width = width;
+            grid.Height = rows * 44;
+            grid.ColumnCount = 2;
+            grid.RowCount = rows;
+            grid.Margin = new Padding(0);
+            grid.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50.0f));
+            grid.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50.0f));
+            for (int r = 0; r < rows; r++)
+            {
+                grid.RowStyles.Add(new RowStyle(SizeType.Absolute, 44.0f));
+            }
+            return grid;
+        }
+
+        private void AddMetricTile(TableLayoutPanel grid, int col, int row, string title, string key)
+        {
+            var tile = new Panel();
+            tile.Dock = DockStyle.Fill;
+            tile.BackColor = Color.FromArgb(248, 250, 252);
+            tile.Margin = new Padding(col == 0 ? 0 : 2, 2, col == 0 ? 2 : 0, 2);
+            tile.Padding = new Padding(6, 3, 4, 2);
+
+            var titleLabel = new Label();
+            titleLabel.Text = title;
+            titleLabel.Location = new Point(6, 3);
+            titleLabel.Size = new Size(136, 15);
+            titleLabel.Font = new Font("Microsoft YaHei UI", 7.6f);
+            titleLabel.ForeColor = Color.FromArgb(100, 116, 139);
+
+            var valueLabel = new Label();
+            valueLabel.Text = "-";
+            valueLabel.Location = new Point(6, 19);
+            valueLabel.Size = new Size(138, 19);
+            valueLabel.AutoEllipsis = true;
+            valueLabel.Font = new Font("Consolas", 9.2f, FontStyle.Bold);
+            valueLabel.ForeColor = Color.FromArgb(15, 23, 42);
+
+            metricValues[key] = valueLabel;
+            tile.Controls.Add(titleLabel);
+            tile.Controls.Add(valueLabel);
+            grid.Controls.Add(tile, col, row);
+        }
+
+        private void AddWideMetricTile(FlowLayoutPanel parent, int width, string title, string key)
+        {
+            var tile = new Panel();
+            tile.Width = width;
+            tile.Height = 36;
+            tile.BackColor = Color.FromArgb(248, 250, 252);
+            tile.Margin = new Padding(0, 0, 0, 4);
+
+            var titleLabel = new Label();
+            titleLabel.Text = title;
+            titleLabel.Location = new Point(6, 9);
+            titleLabel.Size = new Size(132, 18);
+            titleLabel.Font = new Font("Microsoft YaHei UI", 7.8f);
+            titleLabel.ForeColor = Color.FromArgb(100, 116, 139);
+
+            var valueLabel = new Label();
+            valueLabel.Text = "-";
+            valueLabel.Location = new Point(138, 8);
+            valueLabel.Size = new Size(width - 144, 20);
+            valueLabel.TextAlign = ContentAlignment.MiddleRight;
+            valueLabel.AutoEllipsis = true;
+            valueLabel.Font = new Font("Consolas", 9.2f, FontStyle.Bold);
+            valueLabel.ForeColor = Color.FromArgb(15, 23, 42);
+
+            metricValues[key] = valueLabel;
+            tile.Controls.Add(titleLabel);
+            tile.Controls.Add(valueLabel);
+            parent.Controls.Add(tile);
         }
 
         private static NumericUpDown CreateDecimalInput(decimal minimum, decimal maximum, decimal value, int decimals)
@@ -917,7 +1353,8 @@ namespace SmartGridAnimation
             input.Value = value;
             input.DecimalPlaces = decimals;
             input.Increment = decimals >= 3 ? 0.001M : 0.1M;
-            input.Width = 216;
+            input.Dock = DockStyle.Fill;
+            input.Margin = new Padding(0, 1, 4, 2);
             return input;
         }
 
@@ -925,48 +1362,15 @@ namespace SmartGridAnimation
         {
             var button = new Button();
             button.Text = text;
-            button.Height = 34;
+            button.Height = 30;
             button.FlatStyle = FlatStyle.Flat;
             button.FlatAppearance.BorderSize = 0;
             button.BackColor = color;
             button.ForeColor = Color.White;
-            button.Font = new Font("Microsoft YaHei UI", 9.0f, FontStyle.Bold);
+            button.Font = new Font("Microsoft YaHei UI", 8.8f, FontStyle.Bold);
             button.Cursor = Cursors.Hand;
             return button;
         }
-
-        private static void AddField(FlowLayoutPanel parent, string labelText, Control control)
-        {
-            var label = new Label();
-            label.Text = labelText;
-            label.Width = 220;
-            label.Height = 21;
-            label.ForeColor = Color.FromArgb(75, 85, 95);
-            parent.Controls.Add(label);
-            parent.Controls.Add(control);
-        }
-
-        private void AddMetric(FlowLayoutPanel parent, string title, string key)
-        {
-            var titleLabel = new Label();
-            titleLabel.Text = title;
-            titleLabel.Width = 242;
-            titleLabel.Height = 19;
-            titleLabel.ForeColor = Color.FromArgb(100, 109, 118);
-
-            var valueLabel = new Label();
-            valueLabel.Text = "-";
-            valueLabel.Width = 242;
-            valueLabel.Height = 29;
-            valueLabel.Font = new Font("Consolas", 10.0f, FontStyle.Bold);
-            valueLabel.ForeColor = Color.FromArgb(37, 48, 58);
-            valueLabel.Margin = new Padding(0, 0, 0, 7);
-
-            metricValues[key] = valueLabel;
-            parent.Controls.Add(titleLabel);
-            parent.Controls.Add(valueLabel);
-        }
-
 
         private static double Clamp(double value, double minimum, double maximum)
         {
@@ -978,22 +1382,21 @@ namespace SmartGridAnimation
             return valid ? frequencyHz.ToString("F2") + " Hz" : "--";
         }
 
-
         private static Color GetStateColor(double totalRms, bool available)
         {
             if (!available)
             {
-                return Color.FromArgb(150, 156, 162);
+                return Color.FromArgb(148, 163, 184);
             }
             if (totalRms < 0.02)
             {
-                return Color.FromArgb(28, 150, 91);
+                return Color.FromArgb(16, 185, 129);
             }
             if (totalRms < 0.05)
             {
-                return Color.FromArgb(218, 159, 25);
+                return Color.FromArgb(245, 158, 11);
             }
-            return Color.FromArgb(204, 55, 60);
+            return Color.FromArgb(220, 38, 38);
         }
     }
 }
