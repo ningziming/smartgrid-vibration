@@ -46,11 +46,11 @@ W20 波形 (10Hz) + F34 特征 (1Hz) + H20 健康状态 (1Hz)
 |---|---|
 | [`feature_engineering.py`](feature_engineering.py) | 16 维因果滑动窗特征提取器，兼容正式协议 `W/F/H` 与旧 4 列 CSV |
 | [`models.py`](models.py) | 马氏距离异常检测、双层 MLP 神经网络（支持反向传播与 Adam 训练）、HMM 时序滤波器、Holt 5s 趋势预测器与分级预警引擎 |
-| [`train_and_evaluate.py`](train_and_evaluate.py) | 模型训练、五折分层交叉验证、实测静止长窗口误报率验证与渐进舞动超前预警评估脚本 |
+| [`train_and_evaluate.py`](train_and_evaluate.py) | 模型训练、按整条记录留一验证、实测静止长窗口误报率验证与渐进舞动超前预警评估脚本 |
 | [`predict_recording.py`](predict_recording.py) | 命令行离线/回放流式推理工具，将逐帧预测与汇总输出到独立目录 |
-| [`test_ml.py`](test_ml.py) | 10 项单元测试与跨语言（Python JSON 模型 ↔ C# 权重）一致性测试 |
+| [`test_ml.py`](test_ml.py) | Python 单元测试与 Windows 下 Python/C# 逐向量预测一致性测试 |
 | [`models/smartgrid_ml_model.json`](models/smartgrid_ml_model.json) | 导出的训练模型权重、归一化参数、马氏基线与训练评估元数据 |
-| [`reports/evaluation_report.md`](reports/evaluation_report.md) | 自动生成的五折交叉验证与历史实测记录回放验证报告 |
+| [`reports/evaluation_report.md`](reports/evaluation_report.md) | 自动生成的按记录留一验证与历史实测记录回放验证报告 |
 
 ## 3. 快速使用
 
@@ -73,6 +73,8 @@ python3 ml/predict_recording.py "labview上位机/动画版/engine/实验记录/
 ```
 
 ### 3.4 C# 上位机实时状态预估与预警
+
+启动时依次查找 EXE 同目录的 `smartgrid_ml_model.json` 和仓库中的 `ml/models/smartgrid_ml_model.json`。构建脚本把同一份 JSON 嵌入 EXE，在外部文件缺失或校验失败时加载。模型校验包括特征/类别顺序、网络和状态转移矩阵尺寸、数值与归一化尺度。五秒外推的趋势预警需要相邻有效 RMS 持续上涨至少两秒，时间倒退或相邻特征间隔大于 1.6 秒会重新计时。冲击、饱和与姿态异常走即时规则。
 
 在 Windows 下运行 `labview上位机/动画版/启动动画版.bat`（或 `tools/test.ps1` 重新编译后启动），左侧**“实时特征”**面板实时展示：
 - **AI 状态识别（MLP+HMM）**：当前工况类别与置信度（如 `静止本底 (99%)`、`微风微振 (92%)`、`大幅舞动 (95%)`、`瞬态冲击 (90%)`）

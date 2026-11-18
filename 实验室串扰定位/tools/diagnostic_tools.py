@@ -26,7 +26,7 @@ class Decoder:
         self.buffer.extend(data)
         out = []
         while len(self.buffer) >= 4:
-            pos = self.buffer.find(MAGIC)
+            pos = self.buffer.find(MAGIC[:2])
             if pos < 0:
                 count = max(0, len(self.buffer) - 3)
                 self.discarded_bytes += count
@@ -34,15 +34,22 @@ class Decoder:
                 break
             self.discarded_bytes += pos
             del self.buffer[:pos]
-            if len(self.buffer) < FRAME_SIZE:
+            if len(self.buffer) < 4:
                 break
-            frame = self.buffer[:FRAME_SIZE]
+            version, size = self.buffer[2:4]
+            if (version, size) not in ((1, FRAME_SIZE), (2, 92)):
+                self.discarded_bytes += 1
+                del self.buffer[0]
+                continue
+            if len(self.buffer) < size:
+                break
+            frame = self.buffer[:size]
             if binascii.crc_hqx(frame[:-2], 0xffff) != int.from_bytes(frame[-2:], 'big'):
                 self.crc_errors += 1
                 self.discarded_bytes += 1
                 del self.buffer[0]
                 continue
-            values = struct.unpack('>4I4B6h4f12hH', frame[4:-2])
+            values = struct.unpack('>4I4B6h4f12hH', frame[4:78])
             row = dict(zip(('sequence', 'rtc_ticks', 'rtt_dropped', 'read_errors',
                             'cal_state', 'flags', 'sample_flags', 'wave_sequence'), values[:8]))
             row['sensor_ok'] = int(bool(row['sample_flags'] & 1))
@@ -50,9 +57,10 @@ class Decoder:
             row['rtc_divider'] = values[-1]
             if not 1 <= row['rtc_divider'] <= 4096:
                 raise ValueError('Invalid RTC divider in diagnostic packet.')
+            scale = 8192 if version == 2 else 16384
             for i, axis in enumerate(AXES):
                 row['raw_' + axis + '_lsb'] = values[8+i]
-                row['raw_' + axis + '_g'] = values[8+i] / 16384.0
+                row['raw_' + axis + '_g'] = values[8+i] / scale
                 row['gyro_' + axis + '_lsb'] = values[11+i]
                 row['gyro_' + axis + '_dps'] = values[11+i] / 65.5
             for i, name in enumerate(('qw', 'qx', 'qy', 'qz')):
@@ -63,9 +71,13 @@ class Decoder:
                 for i, axis in enumerate(AXES):
                     value = values[21+stage_index*3+i]
                     row[stage+'_'+axis+'_lsb'] = value
-                    row[stage+'_'+axis+'_g'] = value / 16384.0
+                    row[stage+'_'+axis+'_g'] = value / scale
+            payload = (struct.unpack('>6h', frame[78:90]) if version == 2 else
+                       [row[stage+'_'+a+'_lsb'] for stage in ('visual', 'raw') for a in AXES])
+            for i, name in enumerate(('visual_x','visual_y','visual_z','raw_x','raw_y','raw_z')):
+                row['sent_'+name+'_g'] = payload[i] / scale
             out.append(row)
-            del self.buffer[:FRAME_SIZE]
+            del self.buffer[:size]
         return out
 
 
@@ -253,7 +265,8 @@ def align(args):
     for row in rows:
         if not integer(row, 'wave_queued') or not integer(row, 'sensor_ok'):
             continue
-        key = (integer(row, 'wave_sequence'),) + tuple(integer(row, stage+'_'+a+'_lsb') for stage in ('visual', 'raw') for a in AXES)
+        key = (integer(row, 'wave_sequence'),) + tuple(round(float(row.get('sent_'+stage+'_'+a+'_g', row[stage+'_'+a+'_g'])) * 16384)
+                for stage in ('visual', 'raw') for a in AXES)
         lookup.setdefault(key, []).append(row)
     matches = []
     telemetry = csv_read(args.telemetry)

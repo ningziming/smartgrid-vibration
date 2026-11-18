@@ -43,3 +43,8 @@ id_rsa
 id_ed25519
 
 # CSV, serial.bin, firmware HEX, VI, PDFs and slide decks are intentionally kept.
+
+# Keil/J-Link per-build output in the project folders
+/*/project/mdk5/JLinkLog.txt
+/*/project/mdk5/*.log
+/*/project/mdk5/*.bak_before_target_fix_*

@@ -30,6 +30,8 @@ namespace SmartGridAnimation
             TestLegacyPacketDecoder();
             TestLegacyStreamAlignment();
             TestFormalProtocolDecode();
+            TestLowFrequency();
+            TestFourGProtocol();
             TestFormalStreamRecoveryAndSequence();
             TestReliability(workingDirectory);
             TestSerialUiIsDefault();
@@ -42,6 +44,77 @@ namespace SmartGridAnimation
             Console.WriteLine(report);
             File.WriteAllText(Path.Combine(workingDirectory, "self_test_report.txt"), report);
             return failures == 0 ? 0 : 1;
+        }
+
+        private static void TestLowFrequency()
+        {
+            foreach (double f in new double[] { 0, 0.15, 0.2, 0.5, 0.8, 1.0, 2.0 })
+            {
+                SignalProcessor processor = new SignalProcessor();
+                MotionState state = null;
+                for (int i = 0; i < 150; i++)
+                {
+                    double t = i * 0.1 + 0.004 * Math.Sin(i);
+                    if (i % 10 == 0)
+                        processor.ApplyMcuFeatures(new McuFeatureState { Valid = true, Calibrated = true,
+                            AttitudeValid = true, TimeSeconds = t, MainFrequencyHz = 3, MainFrequencyValid = true }, 0);
+                    state = processor.AddSample(new Sample { TimeSeconds = t, WireSequence = i & 255,
+                        FormalProtocol = true, HasVibration = true, Valid = true,
+                        VibrationAy = 0.03 * Math.Sin(2 * Math.PI * f * t) }, "sweep", 0);
+                }
+                bool inBand = f >= 0.15 && f <= 1.0;
+                Check("low_band_" + f.ToString(CultureInfo.InvariantCulture),
+                    (inBand ? Math.Abs(state.LowFrequencyHz - f) < 0.025 : state.LowFrequencyHz == 0)
+                    && state.MainFrequencyHz == 3, "low=" + state.LowFrequencyHz);
+                state = processor.AddSample(new Sample { TimeSeconds = 15.2, WireSequence = 152,
+                    FormalProtocol = true, Valid = true, HasVibration = true }, "gap", 2);
+                Check("low_band_gap_" + f, state.LowFrequencyHz == 0, "incomplete window");
+            }
+        }
+
+        private static void TestFourGProtocol()
+        {
+            byte[] wave = new byte[12];
+            WriteInt16(wave, 0, -24576);
+            WriteInt16(wave, 6, 24576);
+            byte[] features = new byte[26];
+            WriteUInt16(features, 0, 24576);
+            WriteUInt16(features, 6, 8192);
+            var parser = new FormalStreamParser();
+            long sequence = 0;
+            foreach (byte type in new byte[] { TelemetryProtocol.WaveformType, TelemetryProtocol.FeatureType })
+            {
+                byte[] data = CreateFormalFrame(type, 1, type == TelemetryProtocol.WaveformType ? wave : features);
+                data[2] = TelemetryProtocol.FourGVersion;
+                WriteUInt16(data, data.Length - 2, TelemetryProtocol.Crc16Ccitt(data, 0, data.Length - 2));
+                parser.Append(data, data.Length);
+                FormalTelemetryFrame frame;
+                bool ok = parser.TryReadFrame(out frame);
+                ParsedTelemetry p = ok ? TelemetryPacketDecoder.Decode(frame, 1, ref sequence) : null;
+                Check("four_g_frame_" + type, ok && (p.Sample != null ?
+                    p.Sample.Ax == 3.0 && p.Sample.VibrationAx == -3.0 :
+                    p.Features.PeakX == 3.0 && p.Features.RmsX == 1.0), "8192 counts/g");
+            }
+        }
+
+        // Test harness: one invariant-culture vector per line, preserving stream state.
+        internal static int TestModelVectors(string path)
+        {
+            var predictor = new MlStatePredictor(path);
+            Console.Error.WriteLine(predictor.ModelSource);
+            string line;
+            while ((line = Console.ReadLine()) != null)
+            {
+                double[] row = Array.ConvertAll(line.Split(','), x => double.Parse(x, CultureInfo.InvariantCulture));
+                double[] vec = new double[16];
+                Array.Copy(row, 1, vec, 0, 16);
+                MlPrediction p = predictor.PredictFromVector(row[0], vec, true, true, true, 0);
+                double[] result = { (int)p.Regime, (int)p.AlertLevel, p.IsPredictiveEarlyWarning ? 1 : 0,
+                    p.AnomalyScore, p.ForecastRms5sG, p.Probabilities[0], p.Probabilities[1],
+                    p.Probabilities[2], p.Probabilities[3], p.Probabilities[4] };
+                Console.WriteLine(string.Join(",", Array.ConvertAll(result, x => x.ToString("R", CultureInfo.InvariantCulture))));
+            }
+            return 0;
         }
 
         private static void TestStatic()
@@ -310,9 +383,9 @@ namespace SmartGridAnimation
             Check("formal_never_falls_back_on_noise", !parser.TryRead(out parsed, 0, ref sequence) &&
                 parser.Mode == SerialProtocolMode.Formal && !parser.Aligned, "No plausible fake legacy samples.");
             byte[] payload = new byte[] {1, 0, 0, 3, 0, 2, 0, 9, 7, 208, 7, 0};
-            byte[] health = CreateFormalFrame(3, 255, payload);
+            byte[] health = CreateFormalFrame(3, 255, payload, TelemetryProtocol.FourGVersion);
             Check("c_encoder_csharp_crc_agree", BitConverter.ToString(health).Replace("-", "") ==
-                "AA550103FF0C010000030002000907D00700D1CA", "Golden frame emitted by compiled telemetry.c.");
+                "AA550203FF0C010000030002000907D007003987", "Golden frame emitted by compiled telemetry.c.");
             parser.Append(health, 9);
             Check("health_truncation_waits", !parser.TryRead(out parsed, 10, ref sequence), "Wait for complete CRC.");
             byte[] remaining = SubArray(health, 9, health.Length - 9);
@@ -382,12 +455,12 @@ namespace SmartGridAnimation
                 "Old experiment records still load without health fields.");
         }
 
-        private static byte[] CreateFormalFrame(byte type, byte sequence, byte[] payload)
+        private static byte[] CreateFormalFrame(byte type, byte sequence, byte[] payload, byte version = TelemetryProtocol.Version)
         {
             byte[] frame = new byte[6 + payload.Length + 2];
             frame[0] = TelemetryProtocol.Header0;
             frame[1] = TelemetryProtocol.Header1;
-            frame[2] = TelemetryProtocol.Version;
+            frame[2] = version;
             frame[3] = type;
             frame[4] = sequence;
             frame[5] = (byte)payload.Length;

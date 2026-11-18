@@ -41,7 +41,7 @@ int main(void)
     int16_t a[3],g[3];int before;
     registers[ADDRESS_WHO_AM_I]=0x68;
     assert(mpu6050_init());
-    assert(registers[MPU_SAMPLE_RATE_REG]==9 && registers[MPU_GYRO_CFG_REG]==8);
+    assert(registers[MPU_SAMPLE_RATE_REG]==9 && registers[MPU_GYRO_CFG_REG]==8 && registers[MPU_ACCEL_CFG_REG]==8);
     puts("PASS init_all_configuration_read_back");
     corrupt_reg=MPU_CFG_REG;assert(!mpu6050_init() && g_mpu_error==MPU_ERROR_CONFIG);
     assert(g_mpu_failed_register==MPU_CFG_REG);corrupt_reg=-1;

@@ -7,7 +7,7 @@ void attitude_set_sample_interval(float seconds)
     m_sample_dt = (seconds >= 0.001f && seconds <= 0.030f) ?
                   seconds : ATTITUDE_DT_SECONDS;
 }
-#define ACCEL_LSB_PER_G              16384.0f
+static uint8_t recovery_samples;
 #define GYRO_LSB_PER_DPS             65.5f
 #define DEG_TO_RAD                   0.01745329252f
 #define RAD_TO_DEG                   57.29577951f
@@ -312,6 +312,14 @@ static void update_filter(const int16_t accel_raw[3],
     publish_quaternion_and_euler(false);
 }
 
+void attitude_handle_clipping(const int16_t gyro[3], bool gyro_clipped)
+{
+    static const int16_t no_gravity_correction[3] = {0, 0, 0};
+    recovery_samples = 0u;
+    if (gyro_clipped) g_attitude_valid = 0u;
+    else if (g_attitude_valid) update_filter(no_gravity_correction, gyro);
+}
+
 void attitude_init(void)
 {
     uint8_t axis;
@@ -321,6 +329,7 @@ void attitude_init(void)
     m_q[2] = 0.0f;
     m_q[3] = 0.0f;
     m_gyro_count = 0u;
+    recovery_samples = 0u;
     m_previous_calibration_state = ACC_CAL_WARMUP;
     m_yaw_zero_rad = 0.0f;
     g_attitude_valid = 0u;
@@ -379,6 +388,25 @@ void attitude_process_sample(const int16_t accel_raw[3],
             g_attitude_valid = 1u;
         }
 
+        if (!g_attitude_valid)
+        {
+            float norm_sq = 0.0f, max_rate = 0.0f;
+            for (axis = 0; axis < 3; axis++)
+            {
+                float rate = abs_float((float)gyro_raw[axis] - g_gyro_bias_raw[axis]);
+                if (rate > max_rate) max_rate = rate;
+                norm_sq += (float)accel_raw[axis] * accel_raw[axis];
+            }
+            if (abs_float(sqrt_fast(norm_sq) / gravity_reference_raw() - 1.0f) <= 0.05f
+                && max_rate < 5.0f * GYRO_LSB_PER_DPS)
+                recovery_samples++;
+            else recovery_samples = 0u;
+            if (recovery_samples < 10u) return;
+            initialize_from_accelerometer(accel_raw);
+            publish_quaternion_and_euler(true);
+            g_attitude_valid = 1u;
+            recovery_samples = 0u;
+        }
         update_filter(accel_raw, gyro_raw);
     }
     else

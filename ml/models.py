@@ -463,11 +463,15 @@ class SmartGridMlPipeline:
         self.classifier = classifier or MlpRegimeClassifier()
         self.tracker = MarkovRegimeTracker()
         self.forecaster = HoltLinearForecaster(alpha=0.45, beta=0.25, horizon_s=5.0)
+        self.rise_seconds = 0.0
+        self.previous_rms_sample = None
 
     def reset(self) -> None:
         self.extractor.reset()
         self.tracker.reset()
         self.forecaster.reset()
+        self.rise_seconds = 0.0
+        self.previous_rms_sample = None
 
     def predict_from_snapshot(self, snap: ExtractedFeatureSnapshot) -> MlPredictionResult:
         vec = snap.features
@@ -478,6 +482,8 @@ class SmartGridMlPipeline:
 
         # Hardware / calibration gate check first (respecting AGENTS.md safety rules)
         if not snap.sensor_ok or not snap.calibrated or not snap.attitude_valid:
+            self.rise_seconds = 0.0
+            self.previous_rms_sample = None
             reason = (
                 "传感器/健康状态未就绪"
                 if not snap.sensor_ok
@@ -532,6 +538,16 @@ class SmartGridMlPipeline:
         forecast_rms, holt_slope = self.forecaster.update(snap.time_s, total_rms)
         effective_slope = 0.5 * vec[15] + 0.5 * holt_slope
 
+        previous = self.previous_rms_sample
+        self.previous_rms_sample = (snap.time_s, total_rms)
+        dt = snap.time_s - previous[0] if previous else 0.0
+        if previous and 0 < dt <= 1.6 and total_rms - previous[1] >= 0.0022 * dt and not snap.saturation:
+            self.rise_seconds += dt
+        else:
+            self.rise_seconds = 0.0
+        if snap.saturation:
+            self.previous_rms_sample = None
+
         # 4-Level Early Warning Decision Logic
         alert_idx = 0
         predictive_flag = False
@@ -560,6 +576,7 @@ class SmartGridMlPipeline:
             msg = f"预警：大幅舞动 (RMS={total_rms:.3f}g)"
         elif (
             total_rms < 0.045
+            and self.rise_seconds >= 2.0
             and forecast_rms >= 0.030
             and effective_slope >= 0.0022
             and anom_score >= 0.20

@@ -15,7 +15,7 @@
 #error Diagnostic recording requires RTT up channel 1
 #endif
 
-#define DIAG_FRAME_SIZE 80u
+#define DIAG_FRAME_SIZE 92u
 #define DIAG_CHANNEL 1u
 static char m_rtt_buffer[2048];
 volatile uint32_t g_diag_attempts;
@@ -52,7 +52,7 @@ void diagnostics_init(void)
 /* Only the acquisition main loop writes channel 1; never wait for the debugger. */
 void diagnostics_record(uint32_t rtc_ticks, const int16_t accel[3],
                         const int16_t gyro[3], bool sensor_ok,
-                        bool wave_queued, uint8_t wave_sequence, uint8_t flags)
+                        const uint8_t *wave_frame, uint8_t wave_sequence, uint8_t flags)
 {
     uint8_t frame[DIAG_FRAME_SIZE] = {0};
     uint8_t axis;
@@ -61,14 +61,14 @@ void diagnostics_record(uint32_t rtc_ticks, const int16_t accel[3],
     if (!g_diag_ready) { g_diag_dropped++; return; }
 
     frame[0] = 0xD3u; frame[1] = 0x91u;
-    frame[2] = 1u; frame[3] = DIAG_FRAME_SIZE;
+    frame[2] = 2u; frame[3] = DIAG_FRAME_SIZE;
     u32_be(frame + 4, sequence);
     u32_be(frame + 8, rtc_ticks & 0xFFFFFFu);
     u32_be(frame + 12, g_diag_dropped);
     u32_be(frame + 16, g_diag_read_errors);
     frame[20] = (uint8_t)g_cal_state;
     frame[21] = flags;
-    frame[22] = (sensor_ok ? 1u : 0u) | (wave_queued ? 2u : 0u);
+    frame[22] = (sensor_ok ? 1u : 0u) | (wave_frame ? 2u : 0u);
     frame[23] = wave_sequence;
     /* Failed reads carry invalid zero payload, never last-sample values. */
     if (sensor_ok)
@@ -87,7 +87,9 @@ void diagnostics_record(uint32_t rtc_ticks, const int16_t accel[3],
         u16_be(frame + 56, (uint16_t)(int16_t)(g_yaw_deg * 100.0f));
     }
     u16_be(frame + 76, APP_TIMER_CONFIG_RTC_FREQUENCY + 1u);
-    u16_be(frame + 78, telemetry_crc16_ccitt(frame, 78u));
+    /* Keep instantaneous stages and the exact averaged W payload for alignment. */
+    if (wave_frame != NULL) memcpy(frame + 78, wave_frame + 6, 12);
+    u16_be(frame + 90, telemetry_crc16_ccitt(frame, 90u));
     /* This SDK's WriteSkipNoLock returns 1 for success, NOT the byte count. */
     if (SEGGER_RTT_WriteSkipNoLock(DIAG_CHANNEL, frame, sizeof(frame)) == 0u)
         g_diag_dropped++;

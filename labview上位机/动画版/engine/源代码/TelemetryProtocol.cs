@@ -45,7 +45,8 @@ namespace SmartGridAnimation
     {
         public const byte Header0 = 0xAA;
         public const byte Header1 = 0x55;
-        public const byte Version = 0x01;
+        public const byte Version = 0x01;  // historical +/-2 g frames
+        public const byte FourGVersion = 0x02;
         public const byte WaveformType = 0x01;
         public const byte FeatureType = 0x02;
         public const byte HealthType = 0x03;
@@ -151,7 +152,7 @@ namespace SmartGridAnimation
                        ? TelemetryProtocol.FeaturePayloadLength :
                        (type == TelemetryProtocol.HealthType ? 12 : -1));
 
-                if (buffer[2] != TelemetryProtocol.Version ||
+                if ((buffer[2] != TelemetryProtocol.Version && buffer[2] != TelemetryProtocol.FourGVersion) ||
                     expectedPayload < 0 || payloadLength != expectedPayload)
                 {
                     Discard(1);
@@ -387,14 +388,15 @@ namespace SmartGridAnimation
                                                       double timeSeconds,
                                                       long sequence)
         {
+            double scale = data[2] == TelemetryProtocol.FourGVersion ? 8192.0 : 16384.0;
             var sample = new Sample();
             sample.TimeSeconds = timeSeconds;
-            sample.VibrationAx = TelemetryProtocol.ReadInt16BigEndian(data, 6) / 16384.0;
-            sample.VibrationAy = TelemetryProtocol.ReadInt16BigEndian(data, 8) / 16384.0;
-            sample.VibrationAz = TelemetryProtocol.ReadInt16BigEndian(data, 10) / 16384.0;
-            sample.Ax = TelemetryProtocol.ReadInt16BigEndian(data, 12) / 16384.0;
-            sample.Ay = TelemetryProtocol.ReadInt16BigEndian(data, 14) / 16384.0;
-            sample.Az = TelemetryProtocol.ReadInt16BigEndian(data, 16) / 16384.0;
+            sample.VibrationAx = TelemetryProtocol.ReadInt16BigEndian(data, 6) / scale;
+            sample.VibrationAy = TelemetryProtocol.ReadInt16BigEndian(data, 8) / scale;
+            sample.VibrationAz = TelemetryProtocol.ReadInt16BigEndian(data, 10) / scale;
+            sample.Ax = TelemetryProtocol.ReadInt16BigEndian(data, 12) / scale;
+            sample.Ay = TelemetryProtocol.ReadInt16BigEndian(data, 14) / scale;
+            sample.Az = TelemetryProtocol.ReadInt16BigEndian(data, 16) / scale;
             sample.Sequence = sequence;
             sample.WireSequence = data[4];
             sample.Valid = true;
@@ -408,14 +410,15 @@ namespace SmartGridAnimation
 
         private static ParsedTelemetry DecodeFeature(byte[] data, byte sequence)
         {
+            double scale = data[2] == TelemetryProtocol.FourGVersion ? 8192.0 : 16384.0;
             byte flags = data[31];
             var features = new McuFeatureState();
-            features.PeakX = TelemetryProtocol.ReadUInt16BigEndian(data, 6) / 16384.0;
-            features.PeakY = TelemetryProtocol.ReadUInt16BigEndian(data, 8) / 16384.0;
-            features.PeakZ = TelemetryProtocol.ReadUInt16BigEndian(data, 10) / 16384.0;
-            features.RmsX = TelemetryProtocol.ReadUInt16BigEndian(data, 12) / 16384.0;
-            features.RmsY = TelemetryProtocol.ReadUInt16BigEndian(data, 14) / 16384.0;
-            features.RmsZ = TelemetryProtocol.ReadUInt16BigEndian(data, 16) / 16384.0;
+            features.PeakX = TelemetryProtocol.ReadUInt16BigEndian(data, 6) / scale;
+            features.PeakY = TelemetryProtocol.ReadUInt16BigEndian(data, 8) / scale;
+            features.PeakZ = TelemetryProtocol.ReadUInt16BigEndian(data, 10) / scale;
+            features.RmsX = TelemetryProtocol.ReadUInt16BigEndian(data, 12) / scale;
+            features.RmsY = TelemetryProtocol.ReadUInt16BigEndian(data, 14) / scale;
+            features.RmsZ = TelemetryProtocol.ReadUInt16BigEndian(data, 16) / scale;
             features.FrequencyXHz = TelemetryProtocol.ReadUInt16BigEndian(data, 18) / 100.0;
             features.FrequencyYHz = TelemetryProtocol.ReadUInt16BigEndian(data, 20) / 100.0;
             features.FrequencyZHz = TelemetryProtocol.ReadUInt16BigEndian(data, 22) / 100.0;

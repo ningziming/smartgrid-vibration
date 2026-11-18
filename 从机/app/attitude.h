@@ -14,6 +14,7 @@ extern volatile float g_yaw_deg;
 extern volatile float g_gyro_bias_raw[3];
 
 void attitude_init(void);
+void attitude_handle_clipping(const int16_t gyro[3], bool gyro_clipped);
 void attitude_set_sample_interval(float seconds);
 void attitude_process_sample(const int16_t accel_raw[3],
                              const int16_t gyro_raw[3],

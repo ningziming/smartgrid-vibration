@@ -100,6 +100,7 @@ namespace SmartGridAnimation
         public double RmsZ;
         public double TotalRms;
 
+        public double LowFrequencyHz;
         public double MainFrequencyHz;
         public double FrequencyXHz;
         public double FrequencyYHz;
@@ -146,6 +147,9 @@ namespace SmartGridAnimation
         private readonly object sync = new object();
         private readonly List<Sample> samples = new List<Sample>();
         private MotionState latest = new MotionState();
+        private const int LowWindow = 128;
+        private int consecutiveWaves, lowUpdateCount;
+        private double lowFrequency;
         private int samplesSinceFft;
         private double cachedFrequencyX;
         private double cachedFrequencyY;
@@ -155,10 +159,12 @@ namespace SmartGridAnimation
         private bool cachedFrequencyZValid;
         private McuFeatureState mcuFeatures = new McuFeatureState();
 
-        public MotionState AddSample(Sample sample, string source, long packetLossCount)
+        public MotionState AddSample(Sample sample, string source, long packetLossCount,
+                                     bool healthReady = true)
         {
             lock (sync)
             {
+                Sample previous = samples.Count == 0 ? null : samples[samples.Count - 1];
                 samples.Add(sample);
                 while (samples.Count > MaxHistory)
                 {
@@ -182,6 +188,20 @@ namespace SmartGridAnimation
                     latest.PacketLossCount = packetLossCount;
                     latest.FormalProtocol = true;
                     ApplyMcuFeaturesToState(latest, mcuFeatures);
+                    if (healthReady && sample.Valid && sample.HasVibration &&
+                        latest.Calibrated && latest.AttitudeValid && !latest.CalibrationFailed &&
+                        sample.TimeSeconds - latest.FeatureTimeSeconds <= 3.0)
+                    {
+                        if (previous == null || sample.TimeSeconds <= previous.TimeSeconds ||
+                            sample.TimeSeconds - previous.TimeSeconds > 0.25 ||
+                            (sample.WireSequence != ((previous.WireSequence + 1) & 255)))
+                            ResetLowFrequency();
+                        consecutiveWaves = Math.Min(LowWindow, consecutiveWaves + 1);
+                        if (consecutiveWaves == LowWindow && ++lowUpdateCount % 10 == 1)
+                            lowFrequency = EstimateLowFrequency();
+                    }
+                    else ResetLowFrequency();
+                    latest.LowFrequencyHz = lowFrequency;
                     return latest.Clone();
                 }
 
@@ -276,6 +296,8 @@ namespace SmartGridAnimation
 
             lock (sync)
             {
+                if (!features.Valid || !features.Calibrated || !features.AttitudeValid || features.CalibrationFailed)
+                    ResetLowFrequency();
                 mcuFeatures = features.Clone();
                 latest.PacketLossCount = packetLossCount;
                 latest.FormalProtocol = true;
@@ -366,6 +388,7 @@ namespace SmartGridAnimation
             lock (sync)
             {
                 samples.Clear();
+                ResetLowFrequency();
                 latest = new MotionState();
                 samplesSinceFft = 0;
                 cachedFrequencyX = 0.0;
@@ -430,6 +453,76 @@ namespace SmartGridAnimation
                 rmsY = Math.Sqrt(sumY / count);
                 rmsZ = Math.Sqrt(sumZ / count);
             }
+        }
+
+        private void ResetLowFrequency()
+        {
+            consecutiveWaves = lowUpdateCount = 0;
+            lowFrequency = 0;
+            latest.LowFrequencyHz = 0;
+        }
+
+        // Hann-windowed vector spectrum. Search the entire observable band so a
+        // high-frequency tone cannot qualify solely through its low-band leakage.
+        private double EstimateLowFrequency()
+        {
+            int start = samples.Count - LowWindow;
+            double t0 = samples[start].TimeSeconds;
+            double span = samples[samples.Count - 1].TimeSeconds - t0;
+            double duration = span * LowWindow / (LowWindow - 1);
+            if (duration < 11.5 || duration > 14.2) return 0;
+            double[] times = new double[LowWindow], weights = new double[LowWindow];
+            double[,] wave = new double[3, LowWindow];
+            double[] mean = new double[3];
+            double sumWeights = 0;
+            for (int i = 0; i < LowWindow; i++)
+            {
+                Sample s = samples[start + i];
+                times[i] = s.TimeSeconds - t0;
+                weights[i] = 0.5 - 0.5 * Math.Cos(2 * Math.PI * i / (LowWindow - 1));
+                sumWeights += weights[i];
+                wave[0, i] = s.VibrationAx;
+                wave[1, i] = s.VibrationAy;
+                wave[2, i] = s.VibrationAz;
+                for (int a = 0; a < 3; a++) mean[a] += weights[i] * wave[a, i];
+            }
+            double energy = 0;
+            for (int a = 0; a < 3; a++)
+                for (int i = 0; i < LowWindow; i++)
+                {
+                    double centered = wave[a, i] - mean[a] / sumWeights;
+                    energy += weights[i] * centered * centered;
+                    wave[a, i] = weights[i] * centered;
+                }
+            if (energy < sumWeights * 0.0015 * 0.0015) return 0;
+
+            double[] power = new double[LowWindow / 2 + 1];
+            int peak = 1;
+            for (int k = 1; k < power.Length; k++)
+            {
+                double[] re = new double[3], im = new double[3];
+                for (int i = 0; i < LowWindow; i++)
+                {
+                    double phase = 2 * Math.PI * k * times[i] / duration;
+                    double cos = Math.Cos(phase), sin = Math.Sin(phase);
+                    for (int a = 0; a < 3; a++)
+                    {
+                        re[a] += wave[a, i] * cos;
+                        im[a] += wave[a, i] * sin;
+                    }
+                }
+                for (int a = 0; a < 3; a++) power[k] += re[a] * re[a] + im[a] * im[a];
+                if (power[k] > power[peak]) peak = k;
+            }
+            if (peak < 2 || peak >= power.Length - 1 ||
+                2 * power[peak] < 0.5 * sumWeights * energy) return 0;
+            double left = Math.Log(Math.Max(1e-30, power[peak - 1]));
+            double mid = Math.Log(power[peak]);
+            double right = Math.Log(Math.Max(1e-30, power[peak + 1]));
+            double curvature = left + right - 2 * mid;
+            double offset = curvature < -1e-9 ? (left - right) / (2 * curvature) : 0;
+            double frequency = (peak + Math.Max(-0.5, Math.Min(0.5, offset))) / duration;
+            return frequency >= 0.145 && frequency <= 1.01 ? frequency : 0;
         }
 
         private void CalculateFrequency(string axis, double axisRms, out double frequency, out bool valid)

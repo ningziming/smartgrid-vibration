@@ -140,7 +140,7 @@ bool mpu6050_init(void)
         {MPU_PWR_MGMT1_REG, 0x01}, {MPU_PWR_MGMT2_REG, 0x00},
         {MPU_SAMPLE_RATE_REG, 0x09}, {MPU_CFG_REG, 0x03},
         {MPU_INT_EN_REG, 0x00}, {MPU_GYRO_CFG_REG, 0x08},
-        {MPU_ACCEL_CFG_REG, 0x00}
+        {MPU_ACCEL_CFG_REG, 0x08} /* +/-4 g, 8192 LSB/g */
     };
     uint8_t index, actual;
     bus_abort();

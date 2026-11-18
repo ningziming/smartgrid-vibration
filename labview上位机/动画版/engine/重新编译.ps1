@@ -9,6 +9,7 @@ $sources = @(
     (Join-Path $source 'MotionModel.cs'),
     (Join-Path $source 'ResponsiveAnimation.cs'),
     (Join-Path $source 'MlPredictor.cs'),
+    (Join-Path $source 'MlModel.cs'),
     (Join-Path $source 'ExperimentRecords.cs'),
     (Join-Path $source 'TelemetryProtocol.cs'),
     (Join-Path $source 'DataEngine.cs'),
@@ -19,10 +20,13 @@ $sources = @(
     (Join-Path $source 'Program.cs')
 )
 
+$model = (Resolve-Path (Join-Path $root '..\..\..\ml\models\smartgrid_ml_model.json')).Path
 $references = @(
+    "/resource:$model,smartgrid_ml_model.json",
     '/reference:System.dll',
     '/reference:System.Core.dll',
     '/reference:System.Xml.dll',
+    '/reference:System.Runtime.Serialization.dll',
     '/reference:System.Drawing.dll',
     '/reference:System.Windows.Forms.dll'
 )

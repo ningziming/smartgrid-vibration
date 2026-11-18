@@ -2,9 +2,21 @@
 #define DYNAMIC_H
 
 #include <stdint.h>
+#include <stdbool.h>
 
 #define DYNAMIC_SAMPLE_INTERVAL_MS 10u
 #define DYNAMIC_SAMPLE_RATE_HZ     (1000u / DYNAMIC_SAMPLE_INTERVAL_MS)
+
+#define ACCEL_LSB_PER_G 8192.0f
+#define WAVE_AVERAGE_SAMPLES (DYNAMIC_SAMPLE_RATE_HZ / 10u)
+
+typedef struct {
+    int32_t raw_sum[3], visual_sum[3];
+    uint8_t count;
+} waveform_average_t;
+void waveform_average_reset(waveform_average_t *average);
+bool waveform_average_add(waveform_average_t *average, const int16_t raw[3],
+                          const int16_t visual[3], int16_t raw_out[3], int16_t visual_out[3]);
 
 typedef enum
 {

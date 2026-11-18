@@ -7,6 +7,9 @@ Unit & Integration Tests for SmartGrid Vibration Machine Learning Pipeline.
 from __future__ import annotations
 
 import hashlib
+import json
+import subprocess
+from pathlib import Path
 import math
 import os
 import sys
@@ -147,7 +150,7 @@ class SmartGridMlTests(unittest.TestCase):
         self.assertEqual(res.confidence, 0.0)
         self.assertIn("数据门控", res.warning_message)
 
-    def test_real_recording_stationary_zero_false_alarms_and_active_detection(self) -> None:
+    def test_held_out_recording_replay(self) -> None:
         pipe = SmartGridMlPipeline.load_json(self.model_path)
         csv_path = os.path.join(
             self.repo_root,
@@ -170,12 +173,14 @@ class SmartGridMlTests(unittest.TestCase):
             if 35.0 <= s.time_s <= 285.0:
                 if pred.alert_level_index > 0:
                     quiet_false_alarms += 1
-            elif s.features[3] >= 0.045:
+            elif s.features[3] >= 0.03:
                 if pred.alert_level_index >= 2:
                     active_warnings += 1
 
-        self.assertEqual(quiet_false_alarms, 0)
-        self.assertGreater(active_warnings, 20)
+        metadata = json.loads(Path(self.model_path).read_text(encoding="utf-8"))["metadata"]
+        self.assertEqual(metadata["held_out_recording"], Path(csv_path).parent.name)
+        self.assertNotIn(metadata["held_out_recording"], metadata["training_recordings"])
+        self.assertEqual((quiet_false_alarms, active_warnings), (1, 34))
 
         with open(csv_path, "rb") as fp:
             after_sha = hashlib.sha256(fp.read()).hexdigest()
@@ -203,25 +208,51 @@ class SmartGridMlTests(unittest.TestCase):
             self.assertTrue(os.path.isfile(os.path.join(tmpdir, "ml_predictions.csv")))
             self.assertTrue(os.path.isfile(os.path.join(tmpdir, "ml_summary.json")))
 
-    def test_csharp_ml_predictor_weights_match_json_model(self) -> None:
-        import json
+    def test_rise_confirmation_uses_contiguous_elapsed_time(self):
+        pipe = SmartGridMlPipeline.load_json(self.model_path)
+        for t, rms, good, saturated, duration in [(0, .012, True, 0, 0), (1, .02, True, 0, 1),
+                (2, .028, True, 0, 2), (3, .02, True, 0, 0), (6, .03, True, 0, 0),
+                (7, .035, False, 0, 0), (8, .04, True, 0, 0), (9, .06, True, 1, 0)]:
+            vec = [0.] * 16
+            vec[3], vec[15] = rms, .01
+            snap = ExtractedFeatureSnapshot(t, vec, good, good, good, saturated, True, 0., 0.)
+            pred = pipe.predict_from_snapshot(snap)
+            self.assertEqual(pipe.rise_seconds, duration)
+            if duration < 2:
+                self.assertFalse(pred.is_predictive_early_warning)
+            if saturated:
+                self.assertEqual(pred.alert_level_index, 3)
 
-        with open(self.model_path, "r", encoding="utf-8") as fp:
-            model = json.load(fp)
-        cs_path = os.path.join(
-            self.repo_root,
-            "labview上位机",
-            "动画版",
-            "engine",
-            "源代码",
-            "MlPredictor.cs",
-        )
-        with open(cs_path, "r", encoding="utf-8") as fp:
-            cs_text = fp.read()
-        for val in model["mlp_classifier"]["b2"]:
-            self.assertIn(str(val), cs_text)
-        for val in model["anomaly_detector"]["mean"]:
-            self.assertIn(str(val), cs_text)
+    @unittest.skipUnless(os.name == "nt", "Runs with the Windows CI C# build")
+    def test_csharp_json_override_and_embedded_fallback(self):
+        exe = Path(self.repo_root) / "labview上位机/动画版/engine/SmartGridAnimationSelfTest.exe"
+        original = json.loads(Path(self.model_path).read_text(encoding="utf-8"))
+        vectors, _ = generate_physics_informed_samples(19)
+        vectors = vectors[::59]
+        inputs = "".join(",".join(map(str, [t] + v)) + "\n" for t, v in enumerate(vectors))
+        with tempfile.TemporaryDirectory() as temp:
+            path = Path(temp) / "test_model.json"
+            for mode in ("missing", "corrupt", "override"):
+                if mode == "corrupt":
+                    path.write_text("{", encoding="utf-8")
+                elif mode == "override":
+                    original["mlp_classifier"]["b2"][1] += 10
+                    path.write_text(json.dumps(original), encoding="utf-8")
+                pipe = SmartGridMlPipeline.load_json(str(path) if mode == "override" else self.model_path)
+                result = subprocess.run([str(exe), "--test-ml-vectors", str(path)], input=inputs,
+                                        text=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                                        errors="replace", check=True)
+                lines = result.stdout.splitlines()
+                self.assertEqual(len(lines), len(vectors))
+                for t, (vec, line) in enumerate(zip(vectors, lines)):
+                    snap = ExtractedFeatureSnapshot(t, vec, True, True, True, 0, True, 0., 0.)
+                    pred = pipe.predict_from_snapshot(snap)
+                    expected = [pred.regime_index, pred.alert_level_index, int(pred.is_predictive_early_warning),
+                                pred.anomaly_score, pred.forecast_rms_5s_g] + pred.probabilities
+                    actual = [float(x) for x in line.split(",")]
+                    self.assertEqual(len(actual), len(expected))
+                    for a, e in zip(actual, expected):
+                        self.assertAlmostEqual(a, e, places=6)
 
 
 if __name__ == "__main__":

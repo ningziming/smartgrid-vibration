@@ -215,6 +215,8 @@ static void idle_state_handle(void)
 
 //串口事件回调函数，串口初始化时注册，该函数中判断事件类型并进行处理
 //当接收的数据长度达到设定的最大值或者接收到换行符后，则认为一包数据接收完成，之后将接收的数据发送给从机
+static volatile uint32_t uart_communication_errors, uart_fifo_errors, uart_tx_errors;
+
 void uart_event_handle(app_uart_evt_t * p_event)
 {
     static uint8_t data_array[BLE_UARTS_MAX_DATA_LEN];
@@ -225,7 +227,7 @@ void uart_event_handle(app_uart_evt_t * p_event)
     switch (p_event->evt_type)
     {
         case APP_UART_DATA_READY:
-            UNUSED_VARIABLE(app_uart_get(&data_array[index]));
+            if (app_uart_get(&data_array[index]) != NRF_SUCCESS) break;
             index++;
             //串口数据接收完成
             if ((data_array[index - 1] == '\n') || (index >= (m_ble_uarts_max_data_len)))
@@ -248,11 +250,13 @@ void uart_event_handle(app_uart_evt_t * p_event)
 			
 			  //通讯错误事件，进入错误处理
         case APP_UART_COMMUNICATION_ERROR:
-            APP_ERROR_HANDLER(p_event->data.error_communication);
+            uart_communication_errors++;
+            index = 0;
             break;
         //FIFO错误事件，进入错误处理
         case APP_UART_FIFO_ERROR:
-            APP_ERROR_HANDLER(p_event->data.error_code);
+            uart_fifo_errors++;
+            index = 0;
             break;
 
         default:
@@ -485,8 +489,8 @@ static void uart_chars_print(uint8_t * p_data, uint16_t data_len)
             ret_val = app_uart_put(p_data[i]);
             if ((ret_val != NRF_SUCCESS) && (ret_val != NRF_ERROR_BUSY))
             {
-                NRF_LOG_ERROR("app_uart_put failed for index 0x%04x.", i);
-                APP_ERROR_CHECK(ret_val);
+                uart_tx_errors++;
+                return; /* Receiver can resynchronize on the next framed notification. */
             }
         } while (ret_val == NRF_ERROR_BUSY);
     }

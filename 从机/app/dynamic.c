@@ -1,15 +1,16 @@
 #include "dynamic.h"
 #include "attitude.h"
 #include "spectrum.h"
+#include <string.h>
 
 /* Initial placeholders only. Failed calibration never enables analysis. */
-#define ACC_X_BASE_DEFAULT_RAW      -492
-#define ACC_Y_BASE_DEFAULT_RAW      -164
-#define ACC_Z_BASE_DEFAULT_RAW      17204
+#define ACC_X_BASE_DEFAULT_RAW      -246
+#define ACC_Y_BASE_DEFAULT_RAW      -82
+#define ACC_Z_BASE_DEFAULT_RAW      8602
 
-#define ACC_X_NOISE_BAND_DEFAULT_RAW  164u
-#define ACC_Y_NOISE_BAND_DEFAULT_RAW  164u
-#define ACC_Z_NOISE_BAND_DEFAULT_RAW  164u
+#define ACC_X_NOISE_BAND_DEFAULT_RAW  82u
+#define ACC_Y_NOISE_BAND_DEFAULT_RAW  82u
+#define ACC_Z_NOISE_BAND_DEFAULT_RAW  82u
 
 /* Use every 100 Hz sample during the 30-second stationary calibration. */
 #define ACC_CAL_SAMPLE_RATE_HZ     DYNAMIC_SAMPLE_RATE_HZ
@@ -18,9 +19,9 @@
 #define ACC_CALIB_SAMPLES          (30u * ACC_CAL_SAMPLE_RATE_HZ)
 #define ACC_CAL_RETRY_DELAY_SAMPLES (2u * DYNAMIC_SAMPLE_RATE_HZ)
 #define ACC_BAND_SIGMA_FACTOR      3u
-#define ACC_MIN_NOISE_BAND_RAW     16u
-#define ACC_CAL_MAX_RANGE_RAW      4096
-#define ACC_NOMINAL_1G_RAW         16384.0f
+#define ACC_MIN_NOISE_BAND_RAW     8u
+#define ACC_CAL_MAX_RANGE_RAW      2048
+#define ACC_NOMINAL_1G_RAW         ACCEL_LSB_PER_G
 #define ACC_GRAVITY_MIN_RAW        (0.75f * ACC_NOMINAL_1G_RAW)
 #define ACC_GRAVITY_MAX_RAW        (1.25f * ACC_NOMINAL_1G_RAW)
 #define FEATURE_WINDOW_SAMPLES DYNAMIC_SAMPLE_RATE_HZ
@@ -28,10 +29,10 @@
 
 /*
  * The MPU6050 DLPF supplies the approximately 44 Hz low-pass side.
- * This 0.5 Hz first-order high-pass removes residual gravity and slow drift.
- * alpha = RC / (RC + dt), fc = 0.5 Hz, fs = 100 Hz.
+ * This 0.15 Hz first-order high-pass removes residual gravity and slow drift.
+ * alpha = RC / (RC + dt), fc = 0.15 Hz, fs = 100 Hz.
  */
-#define ACC_HIGHPASS_ALPHA         0.96954097f
+#define ACC_HIGHPASS_ALPHA         0.99066322f
 
 /* 4 Hz first-order low-pass for the 10 Hz animation stream.
  * alpha = dt / (RC + dt), fc = 4 Hz, fs = 100 Hz.
@@ -409,6 +410,30 @@ static void feature_feed(const int16_t filtered[3])
         feature_clear_window();
     }
 }
+void waveform_average_reset(waveform_average_t *average)
+{
+    memset(average, 0, sizeof(*average));
+}
+
+bool waveform_average_add(waveform_average_t *average, const int16_t raw[3],
+                          const int16_t visual[3], int16_t raw_out[3], int16_t visual_out[3])
+{
+    uint8_t axis;
+    for (axis = 0; axis < 3; axis++)
+    {
+        average->raw_sum[axis] += raw[axis];
+        average->visual_sum[axis] += visual[axis];
+    }
+    if (++average->count < WAVE_AVERAGE_SAMPLES) return false;
+    for (axis = 0; axis < 3; axis++)
+    {
+        raw_out[axis] = (int16_t)(average->raw_sum[axis] / (int32_t)average->count);
+        visual_out[axis] = (int16_t)(average->visual_sum[axis] / (int32_t)average->count);
+    }
+    waveform_average_reset(average);
+    return true;
+}
+
 void dynamic_invalidate_window(void)
 {
     uint8_t axis;

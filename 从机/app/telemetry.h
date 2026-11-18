@@ -5,7 +5,7 @@
 
 #define TELEMETRY_HEADER_0                 0xAAu
 #define TELEMETRY_HEADER_1                 0x55u
-#define TELEMETRY_VERSION                  0x01u
+#define TELEMETRY_VERSION                  0x02u
 #define TELEMETRY_TYPE_WAVEFORM            0x01u
 #define TELEMETRY_TYPE_FEATURE             0x02u
 #define TELEMETRY_TYPE_HEALTH              0x03u

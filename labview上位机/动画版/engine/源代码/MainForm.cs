@@ -603,7 +603,7 @@ namespace SmartGridAnimation
             var featGrid = CreateTwoColumnMetricGrid(302, 2);
             AddMetricTile(featGrid, 0, 0, "合成总值 Total RMS", "totalRms");
             AddMetricTile(featGrid, 1, 0, "主导轴向", "dominant");
-            AddMetricTile(featGrid, 0, 1, "MCU 主频", "frequency");
+            AddMetricTile(featGrid, 0, 1, "低频 / MCU 主频 (Hz)", "frequency");
             AddMetricTile(featGrid, 1, 1, "各轴频率 X/Y/Z", "axisFrequency");
             featFlow.Controls.Add(featGrid);
             featCard.Controls.Add(featFlow);
@@ -830,7 +830,9 @@ namespace SmartGridAnimation
         private void OnSampleReady(Sample sample, string source, long packetLossCount)
         {
             mlPredictor.AddWaveSample(sample);
-            processor.AddSample(sample, source, packetLossCount);
+            McuHealthState health = engine.Health;
+            bool healthy = health == null || (health.Ready(sample.TimeSeconds) && health.Error == 0 && health.Saturation == 0);
+            processor.AddSample(sample, source, packetLossCount, healthy);
         }
 
         private void OnFeatureReady(McuFeatureState features, long packetLossCount)
@@ -1004,8 +1006,9 @@ namespace SmartGridAnimation
             metricValues["rms"].Text = string.Format("{0:F4} / {1:F4} / {2:F4} g", state.RmsX, state.RmsY, state.RmsZ);
             metricValues["totalRms"].Text = state.TotalRms.ToString("F4") + " g";
             bool frequenciesFresh = !state.FormalProtocol || featureFresh;
-            metricValues["frequency"].Text = frequenciesFresh && state.FrequencyValid
-                ? state.MainFrequencyHz.ToString("F3") + " Hz" : "无效 / 等待窗口";
+            bool ready = dataAvailable && featureFresh && ml != null && !ml.GatedByHardware;
+            metricValues["frequency"].Text = FormatFrequency(state.LowFrequencyHz, ready && state.LowFrequencyHz > 0)
+                + " / " + FormatFrequency(state.MainFrequencyHz, frequenciesFresh && state.FrequencyValid);
             metricValues["axisFrequency"].Text = string.Format(
                 "{0} / {1} / {2}",
                 FormatFrequency(state.FrequencyXHz, frequenciesFresh && state.FrequencyXValid),

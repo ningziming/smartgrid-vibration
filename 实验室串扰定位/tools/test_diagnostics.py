@@ -31,6 +31,16 @@ class DiagnosticTests(unittest.TestCase):
         self.assertAlmostEqual(row['gyro_z_dps'], 30/65.5)
         self.assertEqual(row['pitch_deg'], -2.34)
 
+    def test_v2_keeps_full_rate_and_averaged_wave_separate(self):
+        payload = frame()[4:-2]
+        packet = bytes.fromhex('D391025C') + payload + struct.pack('>6h', -24576, 0, 0, 8192, 0, 0)
+        packet += struct.pack('>H', binascii.crc_hqx(packet, 0xffff))
+        old, new = d.Decoder().feed(frame() + packet)
+        self.assertEqual(old['raw_z_g'], 1)
+        self.assertEqual(new['raw_z_g'], 2)
+        self.assertEqual(new['sent_visual_x_g'], -3)
+        self.assertEqual(new['sent_raw_x_g'], 1)
+
     def test_fragmentation_every_byte(self):
         decoder = d.Decoder()
         rows = []

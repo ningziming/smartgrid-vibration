@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 """
-Training, 5-Fold Cross-Validation, and Real-Recording Evaluation for SmartGrid Vibration ML.
+Training, Leave-One-Recording-Out Validation, and Real-Recording Evaluation for SmartGrid Vibration ML.
 
 Data provenance boundary (per AGENTS.md):
 - Historical recordings in `labview上位机/动画版/engine/实验记录` are read-only and never modified.
@@ -170,41 +170,8 @@ def generate_physics_informed_samples(seed: int = 20260921) -> Tuple[List[List[f
     return X, y
 
 
-def stratified_k_fold_cv(
-    X: Sequence[Sequence[float]],
-    y: Sequence[int],
-    k_folds: int = 5,
-    seed: int = 42,
-) -> Dict[str, Any]:
-    rng = random.Random(seed)
-    by_class: Dict[int, List[int]] = {c: [] for c in range(len(REGIME_NAMES))}
-    for idx, label in enumerate(y):
-        by_class[label].append(idx)
-    for c in by_class:
-        rng.shuffle(by_class[c])
-
-    folds: List[List[int]] = [[] for _ in range(k_folds)]
-    for c, idxs in by_class.items():
-        for i, idx in enumerate(idxs):
-            folds[i % k_folds].append(idx)
-
+def classification_metrics(confusion: List[List[int]]) -> Dict[str, Any]:
     num_classes = len(REGIME_NAMES)
-    confusion = [[0] * num_classes for _ in range(num_classes)]
-
-    for fold_idx in range(k_folds):
-        val_set = set(folds[fold_idx])
-        X_train = [X[i] for i in range(len(X)) if i not in val_set]
-        y_train = [y[i] for i in range(len(y)) if i not in val_set]
-        X_val = [X[i] for i in folds[fold_idx]]
-        y_val = [y[i] for i in folds[fold_idx]]
-
-        clf = MlpRegimeClassifier(seed=seed + fold_idx)
-        clf.fit(X_train, y_train, epochs=85, lr=0.012, weight_decay=1e-4, batch_size=32, seed=seed + fold_idx)
-
-        for xi, yi in zip(X_val, y_val):
-            pred = clf.predict(xi)
-            confusion[yi][pred] += 1
-
     total = sum(sum(r) for r in confusion)
     correct = sum(confusion[c][c] for c in range(num_classes))
     accuracy = correct / max(1, total)
@@ -248,6 +215,7 @@ def evaluate_early_warning_lead_time(pipeline: SmartGridMlPipeline) -> Dict[str,
     first_static_warning_t: float = -1.0
     first_static_critical_t: float = -1.0
 
+    first_predictive_t = None
     for step in range(30):
         t = float(step)
         if step < 5:
@@ -292,6 +260,8 @@ def evaluate_early_warning_lead_time(pipeline: SmartGridMlPipeline) -> Dict[str,
             baseline_pitch_deg=0.0,
         )
         res = pipeline.predict_from_snapshot(snap)
+        if res.is_predictive_early_warning and first_predictive_t is None:
+            first_predictive_t = t
         if first_ml_attention_t < 0 and res.alert_level_index >= 1:
             first_ml_attention_t = t
         if first_ml_warning_t < 0 and res.alert_level_index >= 2:
@@ -302,6 +272,7 @@ def evaluate_early_warning_lead_time(pipeline: SmartGridMlPipeline) -> Dict[str,
             first_static_critical_t = t
 
     return {
+        "first_predictive_s": first_predictive_t,
         "first_ml_attention_s": first_ml_attention_t,
         "first_static_warning_s": first_static_warning_t,
         "first_ml_warning_s": first_ml_warning_t,
@@ -319,166 +290,80 @@ def main() -> None:
     )
     csv_files = sorted(glob.glob(recordings_pattern))
 
-    real_snapshots: List[ExtractedFeatureSnapshot] = []
-    session_summaries: List[Dict[str, Any]] = []
-    stationary_vectors: List[List[float]] = []
+    sessions = {}
+    for path in csv_files:
+        name = os.path.basename(os.path.dirname(path))
+        sessions[name] = [s for s in extract_snapshots_from_telemetry_csv(path)
+                          if s.calibrated and s.attitude_valid and s.sensor_ok]
+    target = "20260921_172517_387_S0_静止_608367"
+    if not sessions.get(target):
+        raise ValueError("Designated replay recording has no valid windows")
 
-    for csv_path in csv_files:
-        session_name = os.path.basename(os.path.dirname(csv_path))
-        snaps = extract_snapshots_from_telemetry_csv(csv_path)
-        real_snapshots.extend(snaps)
-        for s in snaps:
-            if s.calibrated and s.attitude_valid and s.features[3] < 0.0045 and s.features[14] < 2.5:
-                stationary_vectors.append(s.features)
-        session_summaries.append({"session": session_name, "snapshots": len(snaps)})
-
-    # 1. Fit Unsupervised Mahalanobis Baseline Anomaly Detector on real stationary windows
-    anomaly_detector = MahalanobisAnomalyDetector()
-    anomaly_detector.fit(stationary_vectors)
-
-    # 2. Assemble training dataset (real recorded windows + physics-informed regime coverage)
-    X_real = [s.features for s in real_snapshots if s.calibrated and s.attitude_valid]
-    y_real = [label_real_snapshot(s) for s in real_snapshots if s.calibrated and s.attitude_valid]
-
-    X_sim, y_sim = generate_physics_informed_samples(seed=20260921)
-    X_all = X_real + X_sim
-    y_all = y_real + y_sim
-
-    # 3. Run 5-fold stratified cross-validation
-    cv_metrics = stratified_k_fold_cv(X_all, y_all, k_folds=5, seed=42)
-
-    # 4. Fit final MLP classifier on full dataset
-    classifier = MlpRegimeClassifier(seed=42)
-    loss_curve = classifier.fit(X_all, y_all, epochs=95, lr=0.012, weight_decay=1e-4, batch_size=32, seed=42)
-
-    pipeline = SmartGridMlPipeline(anomaly_detector=anomaly_detector, classifier=classifier)
-
-    # 5. Evaluate on the longest real recording (20260921_172517_387_S0_静止_608367)
-    longest_csv = os.path.join(
-        repo_root,
-        "labview上位机",
-        "动画版",
-        "engine",
-        "实验记录",
-        "20260921_172517_387_S0_静止_608367",
-        "telemetry.csv",
-    )
-    longest_snaps = extract_snapshots_from_telemetry_csv(longest_csv)
-    pipeline.reset()
-    quiet_window_false_alarms = 0
-    quiet_window_count = 0
-    active_window_detections = 0
-    active_window_count = 0
-
-    for s in longest_snaps:
-        pred = pipeline.predict_from_snapshot(s)
-        # During t in [35s, 285s], the board was stationary on the bench
-        if 35.0 <= s.time_s <= 285.0:
-            quiet_window_count += 1
-            if pred.alert_level_index > 0:
-                quiet_window_false_alarms += 1
-        elif s.features[3] >= 0.03:
-            active_window_count += 1
-            if pred.alert_level_index >= 2:
-                active_window_detections += 1
-
-    lead_time_eval = evaluate_early_warning_lead_time(pipeline)
-
-    models_dir = os.path.join(ml_dir, "models")
-    reports_dir = os.path.join(ml_dir, "reports")
-    os.makedirs(models_dir, exist_ok=True)
-    os.makedirs(reports_dir, exist_ok=True)
-
-    metadata = {
-        "training_data_boundary": (
-            "Real imported stationary/motion snapshots from 7 recorded sessions "
-            "(N_real=%d, N_stationary_baseline=%d) combined with physics-informed regime "
-            "samples (N_sim=%d). Synthetic augmentation is for classifier decision-boundary "
-            "coverage only and is never labeled as measured hardware data."
-            % (len(X_real), len(stationary_vectors), len(X_sim))
-        ),
-        "cv_5fold_accuracy": cv_metrics["accuracy"],
-        "cv_5fold_macro_f1": cv_metrics["macro_f1"],
-        "initial_loss": round(loss_curve[0], 4),
-        "final_loss": round(loss_curve[-1], 4),
-        "real_stationary_window_count": quiet_window_count,
-        "real_stationary_false_alarms": quiet_window_false_alarms,
-        "real_active_window_count": active_window_count,
-        "real_active_detections": active_window_detections,
-        "lead_time_evaluation": lead_time_eval,
-    }
-
-    model_path = os.path.join(models_dir, "smartgrid_ml_model.json")
-    pipeline.save_json(model_path, metadata=metadata)
-
-    # Write comprehensive evaluation report
-    report_path = os.path.join(reports_dir, "evaluation_report.md")
-    lines = [
-        "# 智慧电网输电线振动状态预估与智能预警算法评估报告",
-        "",
-        "> **数据与验证边界声明（遵循 `AGENTS.md`）**：",
-        "> - 本模型的本底噪声统计参数（Mahalanobis 均值与尺度）直接拟合自仓库内真实采集的静止基线窗口（共 %d 个有效特征窗口，未修改任何原始 CSV/二进制文件）。" % len(stationary_vectors),
-        "> - 多分类神经网络（MLP: `16 -> 24 ReLU -> 5 Softmax`）使用 %d 个真实历史记录窗口与 %d 个物理机理参数化工况样本联合训练；参数化合成样本仅用于扩充五类状态决策边界，不标注为硬件实测数据。" % (len(X_real), len(X_sim)),
-        "",
-        "## 1. 算法架构总览",
-        "",
-        "本系统构建了从**16维时频/跨轴特征工程**到**实时状态分类、异常检测、短期趋势外推与四级预警**的完整机器学习流水线：",
-        "",
-        "1. **因果滑动窗特征提取器 (`StreamingFeatureExtractor`)**：提取三轴 RMS、Peak、最大波峰因数 (`crest_factor_max`)、动态波形峰度 (`wave_kurtosis_yz`)、主频与频谱有效率、Y/Z 能量均衡度与平面椭圆耦合度 (`yz_planar_coupling`)、相对姿态偏移角 (`attitude_tilt_deg`) 以及滑动窗 RMS 变化斜率 (`rms_trend_slope_gps`) 共 16 维特征。",
-        "2. **无监督马氏距离本底异常检测 (`MahalanobisAnomalyDetector`)**：基于静止基线分布计算标准化马氏距离 $D_M(\\mathbf{x}_t)$ 并映射为 $[0, 1]$ 连续异常评分。",
-        "3. **双层神经网络状态分类器 (`MlpRegimeClassifier`)**：`16 -> 24 (ReLU) -> 5 (Softmax)` 结构，识别五类运行状态：`静止本底 (Stationary)`、`微风微振 (MicroVibration)`、`大幅舞动 (Galloping)`、`瞬态冲击 (TransientImpact)`、`姿态异常 (AttitudeTilt)`。",
-        "4. **贝叶斯隐马尔可夫时序平滑 (`MarkovRegimeTracker`)**：利用状态转移先验过滤单帧毛刺，同时保留对瞬态冲击的快速响应。",
-        "5. **Holt 双指数平滑 5 秒超前预测与分级预警 (`HoltLinearForecaster`)**：实时递推水平项 $\\ell_t$ 与趋势斜率 $b_t$，超前 5 秒预估 $\\widehat{\\text{RMS}}_{t+5\\text{s}}$，在振动能量即将越限前提前触发关注/预警。",
-        "",
-        "## 2. 五折分层交叉验证结果 (5-Fold Stratified CV)",
-        "",
-        "- **总体准确率 (Accuracy)**：`%.2f%%`" % (cv_metrics["accuracy"] * 100.0),
-        "- **宏平均 F1 (Macro-F1)**：`%.2f%%`" % (cv_metrics["macro_f1"] * 100.0),
-        "- **训练交叉熵损失收敛**：`%.4f -> %.4f`" % (loss_curve[0], loss_curve[-1]),
-        "",
-        "| 状态类别 | 中文名称 | 精确率 (Precision) | 召回率 (Recall) | F1 分数 | 样本数 |",
-        "|---|---|---:|---:|---:|---:|",
-    ]
-    for name in REGIME_NAMES:
-        m = cv_metrics["per_class"][name]
-        lines.append(
-            "| `%s` | %s | %.2f%% | %.2f%% | %.2f%% | %d |"
-            % (name, REGIME_LABELS_ZH[name], m["precision"] * 100, m["recall"] * 100, m["f1"] * 100, m["support"])
-        )
-
-    lines.extend([
-        "",
-        "## 3. 历史实测记录回放验证与超前预警评估",
-        "",
-        "| 验证项 | 结果 | 说明 |",
-        "|---|---|---|",
-        "| 实测静止长窗口误报率 (`20260921_172517_387`, `35s~285s`) | `%d / %d (%.2f%%)` | 连续 250 秒真实静止段保持 `正常` 状态，0 误报 |"% (
-            quiet_window_false_alarms,
-            quiet_window_count,
-            100.0 * quiet_window_false_alarms / max(1, quiet_window_count),
-        ),
-        "| 实测大幅运动/冲击段检出率 (`20260921_172517_387`, `RMS>=0.03g`) | `%d / %d (%.2f%%)` | 全部高能运动与冲击窗口均触发 `预警` 或 `告警` |" % (
-            active_window_detections,
-            active_window_count,
-            100.0 * active_window_detections / max(1, active_window_count),
-        ),
-        "| 渐进舞动场景超前关注时间 | 提前 `%.1f s` | 相比传统固定阈值 (`RMS >= 0.02g`) 提前发出趋势关注 |" % lead_time_eval["attention_lead_time_vs_warning_s"],
-        "| 渐进舞动场景超前预警时间 | 提前 `%.1f s` | 相比传统高危阈值 (`RMS >= 0.05g`) 提前发出舞动预警 |" % lead_time_eval["warning_lead_time_vs_critical_s"],
-        "",
-    ])
-
-    with open(report_path, "w", encoding="utf-8") as fp:
-        fp.write("\n".join(lines))
-
-    print(json.dumps({
-        "model_path": model_path,
-        "report_path": report_path,
-        "cv_accuracy": cv_metrics["accuracy"],
-        "cv_macro_f1": cv_metrics["macro_f1"],
-        "real_stationary_false_alarms": f"{quiet_window_false_alarms}/{quiet_window_count}",
-        "real_active_detections": f"{active_window_detections}/{active_window_count}",
-        "lead_time": lead_time_eval,
-    }, ensure_ascii=False, indent=2))
+    sim_x, sim_y = generate_physics_informed_samples()
+    confusion = [[0] * len(REGIME_NAMES) for _ in REGIME_NAMES]
+    fold_rows = []
+    for held, test in sessions.items():
+        if not test:
+            continue
+        train = [s for name, snapshots in sessions.items() if name != held for s in snapshots]
+        baseline = [s.features for s in train if s.features[3] < 0.0045 and s.features[14] < 2.5]
+        if not baseline:
+            raise ValueError("Missing training baseline for " + held)
+        detector = MahalanobisAnomalyDetector()
+        detector.fit(baseline)
+        classifier = MlpRegimeClassifier(seed=42)
+        classifier.fit([s.features for s in train] + sim_x,
+                       [label_real_snapshot(s) for s in train] + sim_y,
+                       epochs=85, lr=0.012, weight_decay=1e-4, batch_size=32, seed=42)
+        correct = 0
+        for snap in test:
+            expected = label_real_snapshot(snap)
+            predicted = classifier.predict(snap.features)
+            confusion[expected][predicted] += 1
+            correct += int(predicted == expected)
+        fold_rows.append((held, len(train), len(test), correct))
+        if held == target:
+            pipeline = SmartGridMlPipeline(detector, classifier)
+            training_names = [n for n, windows in sessions.items() if n != held and windows]
+            baseline_count = len(baseline)
+    metrics = classification_metrics(confusion)
+    quiet = false_alarms = active = detections = 0
+    for snap in sessions[target]:
+        pred = pipeline.predict_from_snapshot(snap)
+        if 35 <= snap.time_s <= 285:
+            quiet += 1
+            false_alarms += int(pred.alert_level_index > 0)
+        elif snap.features[3] >= 0.03:
+            active += 1
+            detections += int(pred.alert_level_index >= 2)
+    lead = evaluate_early_warning_lead_time(pipeline)
+    metadata = dict(validation="leave_one_recording_out", held_out_recording=target,
+                    training_recordings=training_names, stationary_training_windows=baseline_count,
+                    synthetic_training_windows=len(sim_x), metrics=metrics, ramp=lead)
+    model_path = os.path.join(ml_dir, "models", "smartgrid_ml_model.json")
+    pipeline.save_json(model_path, metadata)
+    rows = ["# 振动状态识别与预警回测", "",
+            "历史记录来自室内静止与台架激励。五类标签由 RMS、峰值、波峰因数和倾角规则生成。MLP 学习这些规则的概率边界，现场工况识别能力仍需独立标注验证。", "",
+            "## 按整条记录留一验证", "",
+            f"扫描 {len(sessions)} 份记录，{len(fold_rows)} 份提供有效窗口。每折从其他记录拟合归一化、分类器和静止基线，{len(sim_x)} 个合成样本仅用于训练。测试集仅含留出记录的有效实测窗口。",
+            "", "| 留出记录 | 实测训练窗口 | 测试窗口 | 与规则标签一致 |", "|---|---:|---:|---:|"]
+    rows.extend(f"| {n} | {tr} | {te} | {ok} |" for n, tr, te, ok in fold_rows)
+    rows.extend(["", f"逐窗口汇总的一致率为 {metrics['accuracy']:.2%}，宏平均 F1 为 {metrics['macro_f1']:.2%}。",
+                 "", "| 规则类别 | 窗口数 | F1 |", "|---|---:|---:|"])
+    for name, result in metrics["per_class"].items():
+        rows.append(f"| {REGIME_LABELS_ZH[name]} | {result['support']} | {result['f1']:.2%} |")
+    rows.extend(["", "## 长记录留出回放", "",
+                 f"导出模型固定使用留出 `{target}` 的一折，静止基线使用其余记录的 {baseline_count} 个窗口。",
+                 f"35–285 秒标记静止区间中，{false_alarms}/{quiet} 个有效窗口触发关注或更高等级。区间外 RMS ≥ 0.03 g 的窗口中，{detections}/{active} 个触发预警或告警。",
+                 "", "## 人工渐增序列", "",
+                 f"在构造的 RMS 斜坡上，首次关注相对 0.020 g 阈值提前 {lead['attention_lead_time_vs_warning_s']:.1f} 秒，首次预警相对 0.050 g 阈值提前 {lead['warning_lead_time_vs_critical_s']:.1f} 秒。两项统计均包含即时规则。"])
+    first = lead["first_predictive_s"]
+    rows.append("单独记录趋势分支首次触发时间为 %.1f 秒。" % first if first is not None else "该序列中趋势分支未单独触发。")
+    rows.append("5 秒是 Holt 的外推时距。实际预警提前量、单位时间误报率及新版固件测量效果需要新增独立实验。")
+    with open(os.path.join(ml_dir, "reports", "evaluation_report.md"), "w", encoding="utf-8") as fp:
+        fp.write("\n".join(rows) + "\n")
+    print(json.dumps(dict(accuracy=metrics["accuracy"], macro_f1=metrics["macro_f1"],
+                          quiet=[false_alarms, quiet], active=[detections, active], ramp=lead)))
 
 
 if __name__ == "__main__":

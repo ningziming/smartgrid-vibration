@@ -49,13 +49,6 @@
 //串口透传需要引用的头文件
 #include "my_ble_uarts.h"
 
-#if defined (UART_PRESENT)
-#include "nrf_uart.h"
-#endif
-#if defined (UARTE_PRESENT)
-#include "nrf_uarte.h"
-#endif
-#include "app_uart.h"
 #include "mpu6050.h"
 #include "dynamic.h"
 #include "spectrum.h"
@@ -75,8 +68,6 @@
 #define MAX_CONN_PARAMS_UPDATE_COUNT    3                                  // 定义放弃连接参数协商前尝试连接参数协商的最大次数（3次）
 
 #define MPU6050_READ_INTERVAL           APP_TIMER_TICKS(DYNAMIC_SAMPLE_INTERVAL_MS)
-#define BLE_DISPLAY_RATE_HZ             10u
-#define BLE_SEND_SAMPLE_DIVIDER         (DYNAMIC_SAMPLE_RATE_HZ / BLE_DISPLAY_RATE_HZ)
 
 #define APP_ADV_INTERVAL                320                                // 广播间隔 (200ms)，单位0.625 ms 
 #define APP_ADV_DURATION                0                                  // 广播持续时间，单位：10ms。设置为0表示不超时 
@@ -84,8 +75,6 @@
 #define APP_BLE_OBSERVER_PRIO           3               //应用程序BLE事件监视者优先级，应用程序不能修改该数值
 #define APP_BLE_CONN_CFG_TAG            1               //SoftDevice BLE配置标志
 
-#define UART_TX_BUF_SIZE 256                            //串口发送缓存大小（字节数）
-#define UART_RX_BUF_SIZE 256                            //串口接收缓存大小（字节数）
 
 //用于stack dump的错误代码，可以用于栈回退时确定堆栈位置
 #define DEAD_BEEF                       0xDEADBEEF     
@@ -107,7 +96,6 @@ APP_TIMER_DEF(mpu6050_timer_id);
 static volatile uint16_t m_conn_handle = BLE_CONN_HANDLE_INVALID;
 //发送的最大数据长度
 static volatile uint16_t m_ble_uarts_max_data_len = BLE_GATT_ATT_MTU_DEFAULT - 3;
-static bool uart_enabled = false;
 static uint8_t m_waveform_pending[TELEMETRY_WAVEFORM_FRAME_LEN];
 static uint8_t m_feature_pending[TELEMETRY_FEATURE_FRAME_LEN];
 static bool m_waveform_pending_valid = false;
@@ -122,7 +110,8 @@ static volatile uint32_t m_sample_requests;
 static uint32_t m_retry_ticks, m_last_sample_ticks, m_last_report_ticks;
 static uint32_t m_fft_ticks, m_seen_fft_sequence;
 static bool m_fft_seen;
-static uint8_t m_waveform_divider, m_saturation_mask;
+static uint8_t m_saturation_mask;
+static waveform_average_t m_wave_average;
 /* State: 0=startup, 1=ready, 2=retry, 3=clock settling. */
 volatile uint8_t g_sensor_state;
 volatile uint32_t g_sensor_read_errors, g_sample_gap_count, g_sample_sequence;
@@ -202,140 +191,11 @@ static void nrf_qwr_error_handler(uint32_t nrf_error)
     //检查错误代码
 	  APP_ERROR_HANDLER(nrf_error);
 }
-//串口事件回调函数，串口初始化时注册，该函数中判断事件类型并进行处理
-//当接收的数据长度达到设定的最大值或者接收到换行符后，则认为一包数据接收完成，之后将接收的数据发送给主机
-void uart_event_handle(app_uart_evt_t * p_event)
-{
-    static uint8_t data_array[BLE_UARTS_MAX_DATA_LEN];
-    static uint8_t index = 0;
-    uint32_t       err_code;
-    //判断事件类型
-    switch (p_event->evt_type)
-    {
-        case APP_UART_DATA_READY://串口接收事件
-            UNUSED_VARIABLE(app_uart_get(&data_array[index]));
-            index++;
-            //接收串口数据，当接收的数据长度达到m_ble_uarts_max_data_len或者接收到换行符后认为一包数据接收完成
-            if ((data_array[index - 1] == '\n') ||
-                (data_array[index - 1] == '\r') ||
-                (index >= m_ble_uarts_max_data_len))
-            {
-                if (index > 1)
-                {
-                    NRF_LOG_DEBUG("Ready to send data over BLE NUS");
-                    NRF_LOG_HEXDUMP_DEBUG(data_array, index);
-                    //串口接收的数据使用notify发送给BLE主机
-                    do
-                    {
-                        uint16_t length = (uint16_t)index;
-                        err_code = ble_uarts_data_send(&m_uarts, data_array, &length, m_conn_handle);
-                        if ((err_code != NRF_ERROR_INVALID_STATE) &&
-                            (err_code != NRF_ERROR_RESOURCES) &&
-                            (err_code != NRF_ERROR_NOT_FOUND))
-                        {
-                            APP_ERROR_CHECK(err_code);
-                        }
-                    } while (err_code == NRF_ERROR_RESOURCES);
-                }
-
-                index = 0;
-            }
-            break;
-        //通讯错误事件，进入错误处理
-        case APP_UART_COMMUNICATION_ERROR:
-            APP_ERROR_HANDLER(p_event->data.error_communication);
-            break;
-        //FIFO错误事件，进入错误处理
-        case APP_UART_FIFO_ERROR:
-            APP_ERROR_HANDLER(p_event->data.error_code);
-            break;
-
-        default:
-            break;
-    }
-}
-//串口初始化配置
-void uart_config(void)
-{
-	uint32_t err_code;
-	
-	//定义串口通讯参数配置结构体并初始化
-  const app_uart_comm_params_t comm_params =
-  {
-    RX_PIN_NUMBER,//定义uart接收引脚
-    TX_PIN_NUMBER,//定义uart发送引脚
-    RTS_PIN_NUMBER,//定义uart RTS引脚，流控关闭后虽然定义了RTS和CTS引脚，但是驱动程序会忽略，不会配置这两个引脚，两个引脚仍可作为IO使用
-    CTS_PIN_NUMBER,//定义uart CTS引脚
-    APP_UART_FLOW_CONTROL_DISABLED,//关闭uart硬件流控
-    false,//禁止奇偶检验
-    NRF_UART_BAUDRATE_115200//uart波特率设置为115200bps
-  };
-  //初始化串口，注册串口事件回调函数
-  APP_UART_FIFO_INIT(&comm_params,
-                         UART_RX_BUF_SIZE,
-                         UART_TX_BUF_SIZE,
-                         uart_event_handle,
-                         APP_IRQ_PRIORITY_LOWEST,
-                         err_code);
-
-  APP_ERROR_CHECK(err_code);
-	
-}
-static void uart_reconfig(void)
-{
-	//NRF_LOG_INFO("4");
-	if(uart_enabled == false)//初始化串口
-	{
-		uart_config();
-		uart_enabled = true;
-	}
-	else
-	{
-		app_uart_close();//反初始化串口
-		uart_enabled = false;
-	}
-}
-//串口透传事件回调函数，串口透出服务初始化时注册
+// The GATT service carries binary telemetry; it has no physical UART bridge.
 static void uarts_data_handler(ble_uarts_evt_t * p_evt)
 {
-
-	  //通知使能后才初始化串口
-	  if (p_evt->type == BLE_NUS_EVT_COMM_STARTED)
-		{
-			NRF_LOG_INFO("7")
-		
-		}
-		//通知关闭后，关闭串口
-		else if(p_evt->type == BLE_NUS_EVT_COMM_STOPPED)
-		{
-		 		}
-	  //判断事件类型:接收到新数据事件
-    if (p_evt->type == BLE_UARTS_EVT_RX_DATA) 
-			{
-        uint32_t err_code;
-        //串口打印出接收的数据
-        for (uint32_t i = 0; i < p_evt->params.rx_data.length; i++)
-        {
-            do
-            {
-                err_code = app_uart_put(p_evt->params.rx_data.p_data[i]);
-                if ((err_code != NRF_SUCCESS) && (err_code != NRF_ERROR_BUSY))
-                {
-                    NRF_LOG_ERROR("Failed receiving NUS message. Error 0x%x. ", err_code);
-                    APP_ERROR_CHECK(err_code);
-                }
-            } while (err_code == NRF_ERROR_BUSY);
-        }
-        if (p_evt->params.rx_data.p_data[p_evt->params.rx_data.length - 1] == '\r')
-        {
-            while (app_uart_put('\n') == NRF_ERROR_BUSY);
-        }
-    }
-		//判断事件类型:发送就绪事件，该事件在后面的试验会用到，当前我们在该事件中翻转指示灯D4的状态，指示该事件的产生
     if (p_evt->type == BLE_UARTS_EVT_TX_RDY)
-    {
-			nrf_gpio_pin_toggle(LED_4);
-		}
+        nrf_gpio_pin_toggle(LED_4);
 }
 //服务初始化，包含初始化排队写入模块和初始化应用程序使用的服务
 static void services_init(void)
@@ -494,7 +354,6 @@ static void ble_evt_handler(ble_evt_t const * p_ble_evt, void * p_context)
 				    
 				    //打印提示信息
 				    NRF_LOG_INFO("Disconnected.");
-				    uart_reconfig();
             break;
 				
         //连接事件
@@ -529,6 +388,7 @@ static void ble_evt_handler(ble_evt_t const * p_ble_evt, void * p_context)
             //不支持配对
             err_code = sd_ble_gap_sec_params_reply(m_conn_handle, BLE_GAP_SEC_STATUS_PAIRING_NOT_SUPP, NULL, NULL);
             APP_ERROR_CHECK(err_code);
+            break;
 				 
 				//系统属性访问正在等待中
 				case BLE_GATTS_EVT_SYS_ATTR_MISSING:
@@ -705,7 +565,7 @@ static void acquisition_invalidate(bool restart_calibration)
     dynamic_invalidate_window();
     if (restart_calibration) dynamic_init();
     m_fft_seen = false;
-    m_waveform_divider = 0;
+    waveform_average_reset(&m_wave_average);
     m_waveform_pending_valid = false;
     m_feature_pending_valid = false;
 }
@@ -715,7 +575,8 @@ static void acquisition_poll(void)
     uint32_t requests, now, elapsed;
     int16_t accel[3], gyro[3], visual[3] = {0, 0, 0};
     uint8_t frame[TELEMETRY_WAVEFORM_FRAME_LEN], axis;
-    bool saturated = false;
+    bool saturated = false, gyro_clipped = false, wave_queued = false;
+    int16_t averaged_raw[3], averaged_visual[3];
 
     CRITICAL_REGION_ENTER();
     requests = m_sample_requests;
@@ -769,7 +630,7 @@ static void acquisition_poll(void)
         acquisition_invalidate(true);
         g_sensor_state = 2u;
         m_retry_ticks = app_timer_cnt_get();
-        diagnostics_record(now, NULL, NULL, false, false, 0u, 0u);
+        diagnostics_record(now, NULL, NULL, false, NULL, 0u, 0u);
         return;
     }
     m_last_sample_ticks = now;
@@ -780,29 +641,31 @@ static void acquisition_poll(void)
             gyro[axis] >= 32700 || gyro[axis] <= -32700)
         {
             saturated = true;
+            if (gyro[axis] >= 32700 || gyro[axis] <= -32700) gyro_clipped = true;
             m_saturation_mask |= (uint8_t)(1u << axis);
         }
     }
+    attitude_set_sample_interval((float)elapsed *
+        (float)(APP_TIMER_CONFIG_RTC_FREQUENCY + 1u) / 32768.0f);
     if (saturated)
     {
         g_sample_saturation_count++;
-        /* Clipped gyro cannot propagate a trustworthy orientation. */
-        acquisition_invalidate(true);
+        acquisition_invalidate(g_cal_state != ACC_CAL_FINISHED);
+        if (g_cal_state == ACC_CAL_FINISHED)
+            attitude_handle_clipping(gyro, gyro_clipped);
     }
     else
     {
-        attitude_set_sample_interval((float)elapsed *
-            (float)(APP_TIMER_CONFIG_RTC_FREQUENCY + 1u) / 32768.0f);
         dynamic_process_sample(accel, gyro, visual);
+        wave_queued = waveform_average_add(&m_wave_average, accel, visual, averaged_raw, averaged_visual);
+        if (wave_queued)
+        {
+            telemetry_build_waveform(m_waveform_sequence++, averaged_visual, averaged_raw, frame);
+            telemetry_queue_waveform(frame);
+        }
     }
-    if (++m_waveform_divider >= BLE_SEND_SAMPLE_DIVIDER)
-    {
-        m_waveform_divider = 0;
-        telemetry_build_waveform(m_waveform_sequence++, visual, accel, frame);
-        telemetry_queue_waveform(frame);
-    }
-    diagnostics_record(now, accel, gyro, true, m_waveform_divider == 0,
-        (uint8_t)(m_waveform_sequence - 1u), telemetry_feature_flags());
+    diagnostics_record(now, accel, gyro, true, wave_queued ? frame : NULL,
+                       (uint8_t)(m_waveform_sequence - 1u), telemetry_feature_flags());
 }
 
 static void telemetry_publish_status(void)
@@ -905,12 +768,9 @@ int main(void)
 {
 	
 	//初始化log程序模块
-	//uart_config();
 	log_init();
 	NRF_LOG_INFO("2");
 	//NRF_LOG_INFO("1");
-	//初始化串口
-	//uart_config();
 	//初始化APP定时器
 	timers_init();
 	//出使唤按键和指示灯

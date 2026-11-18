@@ -24,6 +24,9 @@ namespace SmartGridAnimation
                 return SelfTests.Run(directory);
             }
 
+            if (args.Length == 2 && args[0] == "--test-ml-vectors")
+                return SelfTests.TestModelVectors(args[1]);
+
             Application.EnableVisualStyles();
             Application.SetCompatibleTextRenderingDefault(false);
             Application.Run(new MainForm());
