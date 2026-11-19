@@ -18,5 +18,13 @@ void nrf_drv_twi_enable(const nrf_drv_twi_t*);
 void nrf_drv_twi_disable(const nrf_drv_twi_t*);
 void nrf_drv_twi_uninit(const nrf_drv_twi_t*);
 ret_code_t nrf_drv_twi_tx(const nrf_drv_twi_t*,uint8_t,const uint8_t*,uint8_t,bool);
-ret_code_t nrf_drv_twi_rx(const nrf_drv_twi_t*,uint8_t,uint8_t*,uint8_t);
+typedef struct {
+    uint8_t address;
+    const uint8_t *tx;
+    uint8_t tx_len;
+    uint8_t *rx;
+    uint8_t rx_len;
+} nrf_drv_twi_xfer_desc_t;
+#define NRF_DRV_TWI_XFER_DESC_TXRX(addr,tx,nt,rx,nr) {addr,tx,nt,rx,nr}
+ret_code_t nrf_drv_twi_xfer(const nrf_drv_twi_t *, const nrf_drv_twi_xfer_desc_t *, uint32_t);
 #endif

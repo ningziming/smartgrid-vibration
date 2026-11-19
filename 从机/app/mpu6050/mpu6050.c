@@ -22,13 +22,15 @@
 #include <stdbool.h>
 #include <stdint.h>
 #include "nrf_drv_twi.h"
-#include "nrf_delay.h"
-#include "app_timer.h"
+#include "nrf_drv_timer.h"
+#include "nrf_soc.h"
 #include "mpu6050.h"
 
-#define TRANSFER_TIMEOUT_TICKS APP_TIMER_TICKS(10)
-#define TRANSFER_POLL_LIMIT 2000u
+#define TRANSFER_TIMEOUT_MS 10u
 static const nrf_drv_twi_t m_twi = NRF_DRV_TWI_INSTANCE(0);
+static const nrf_drv_timer_t m_deadline = NRF_DRV_TIMER_INSTANCE(1);
+static bool m_deadline_initialized;
+static volatile bool m_expired;
 static volatile bool m_xfer_done;
 static volatile bool m_xfer_success;
 static bool m_initialized;
@@ -41,6 +43,13 @@ static void twi_handler(nrf_drv_twi_evt_t const * event, void * context)
     (void)context;
     m_xfer_success = event->type == NRF_DRV_TWI_EVT_DONE;
     m_xfer_done = true;
+}
+
+static void deadline_handler(nrf_timer_event_t event, void *context)
+{
+    (void)event;
+    (void)context;
+    if (!m_xfer_done) m_expired = true;
 }
 
 static void bus_abort(void)
@@ -63,6 +72,17 @@ void twi_master_init(void)
         .clear_bus_init = false
     };
     if (m_initialized) return;
+    if (!m_deadline_initialized)
+    {
+        nrf_drv_timer_config_t timer_config = NRF_DRV_TIMER_DEFAULT_CONFIG;
+        timer_config.frequency = NRF_TIMER_FREQ_125kHz;
+        if (nrf_drv_timer_init(&m_deadline, &timer_config, deadline_handler) != NRF_SUCCESS)
+        {
+            g_mpu_error = MPU_ERROR_BUS_INIT;
+            return;
+        }
+        m_deadline_initialized = true;
+    }
     if (nrf_drv_twi_init(&m_twi, &config, twi_handler, NULL) != NRF_SUCCESS)
     {
         g_mpu_error = MPU_ERROR_BUS_INIT;
@@ -74,25 +94,35 @@ void twi_master_init(void)
 
 static bool transfer_wait(ret_code_t result)
 {
-    uint32_t start = app_timer_cnt_get();
-    uint32_t polls = 0u;
     if (result != NRF_SUCCESS)
     {
         g_mpu_error = MPU_ERROR_TRANSFER;
         bus_abort();
         return false;
     }
-    while (!m_xfer_done)
+    if (!m_xfer_done)
     {
-        if (app_timer_cnt_diff_compute(app_timer_cnt_get(), start) >= TRANSFER_TIMEOUT_TICKS ||
-            ++polls >= TRANSFER_POLL_LIMIT)
+        /* TIMER1 runs only during a pending transaction. The timeout can wake
+         * the CPU even at boot, with the sampling RTC timer stopped. */
+        nrf_drv_timer_clear(&m_deadline);
+        nrf_drv_timer_extended_compare(&m_deadline, NRF_TIMER_CC_CHANNEL0,
+            nrf_drv_timer_ms_to_ticks(&m_deadline, TRANSFER_TIMEOUT_MS),
+            NRF_TIMER_SHORT_COMPARE0_STOP_MASK, true);
+        m_expired = false;
+        nrf_drv_timer_enable(&m_deadline);
+        while (!m_xfer_done && !m_expired)
+        {
+            /* S132 also returns for an IRQ between the flag test and the wait. */
+            (void)sd_app_evt_wait();
+        }
+        nrf_drv_timer_disable(&m_deadline);
+        if (m_expired)
         {
             g_mpu_timeout_count++;
             g_mpu_error = MPU_ERROR_TIMEOUT;
             bus_abort();
             return false;
         }
-        nrf_delay_us(5);
     }
     if (!m_xfer_success)
     {
@@ -114,12 +144,12 @@ bool mpu6050_register_write(uint8_t reg, uint8_t value)
 
 bool mpu6050_register_read(uint8_t reg, uint8_t * destination, uint8_t length)
 {
+    const nrf_drv_twi_xfer_desc_t transfer =
+        NRF_DRV_TWI_XFER_DESC_TXRX(MPU6050_ADDRESS, &reg, 1, destination, length);
     if (!m_initialized || !destination || !length) return false;
     g_mpu_failed_register = reg;
     m_xfer_done = m_xfer_success = false;
-    if (!transfer_wait(nrf_drv_twi_tx(&m_twi, MPU6050_ADDRESS, &reg, 1, true))) return false;
-    m_xfer_done = m_xfer_success = false;
-    return transfer_wait(nrf_drv_twi_rx(&m_twi, MPU6050_ADDRESS, destination, length));
+    return transfer_wait(nrf_drv_twi_xfer(&m_twi, &transfer, 0));
 }
 
 bool mpu6050_verify_product_id(void)
@@ -145,13 +175,19 @@ bool mpu6050_init(void)
     uint8_t index, actual;
     bus_abort();
     twi_master_init();
-    if (!m_initialized || !mpu6050_verify_product_id()) return false;
+    if (!m_initialized) return false;
+    if (!mpu6050_verify_product_id())
+    {
+        bus_abort();
+        return false;
+    }
     for (index = 0; index < sizeof(settings) / sizeof(settings[0]); index++)
     {
         if (!mpu6050_register_write(settings[index][0], settings[index][1]) ||
             !mpu6050_register_read(settings[index][0], &actual, 1)) return false;
         if (actual != settings[index][1])
         {
+            bus_abort();
             g_mpu_error = MPU_ERROR_CONFIG;
             return false;
         }

@@ -30,6 +30,7 @@ static float m_gyro_sum[3] = {0.0f, 0.0f, 0.0f};
 static uint32_t m_gyro_count = 0u;
 static acc_cal_state_t m_previous_calibration_state = ACC_CAL_WARMUP;
 static float m_yaw_zero_rad = 0.0f;
+static bool m_display_angles_dirty;
 
 static float abs_float(float value)
 {
@@ -138,18 +139,13 @@ static int16_t float_to_int16(float value)
     return (int16_t)rounded;
 }
 
-static void publish_quaternion_and_euler(bool reset_yaw)
+static void update_display_angles(bool reset_yaw)
 {
     float sin_pitch;
     float cos_pitch;
     float roll;
     float pitch;
     float yaw;
-
-    g_attitude_q[0] = m_q[0];
-    g_attitude_q[1] = m_q[1];
-    g_attitude_q[2] = m_q[2];
-    g_attitude_q[3] = m_q[3];
 
     roll = atan2_fast(2.0f * (m_q[0] * m_q[1] + m_q[2] * m_q[3]),
                       1.0f - 2.0f * (m_q[1] * m_q[1] + m_q[2] * m_q[2]));
@@ -177,6 +173,26 @@ static void publish_quaternion_and_euler(bool reset_yaw)
     g_roll_deg = roll * RAD_TO_DEG;
     g_pitch_deg = pitch * RAD_TO_DEG;
     g_yaw_deg = wrap_pi(yaw - m_yaw_zero_rad) * RAD_TO_DEG;
+}
+
+void attitude_update_display_angles(void)
+{
+    if (m_display_angles_dirty)
+    {
+        update_display_angles(false);
+        m_display_angles_dirty = false;
+    }
+}
+
+static void publish_quaternion(bool reset_yaw)
+{
+    g_attitude_q[0] = m_q[0];
+    g_attitude_q[1] = m_q[1];
+    g_attitude_q[2] = m_q[2];
+    g_attitude_q[3] = m_q[3];
+
+    if (reset_yaw) update_display_angles(true);
+    m_display_angles_dirty = !reset_yaw;
 }
 
 static void initialize_from_accelerometer(const int16_t accel_raw[3])
@@ -309,7 +325,7 @@ static void update_filter(const int16_t accel_raw[3],
         m_q[3] *= inverse_quaternion_norm;
     }
 
-    publish_quaternion_and_euler(false);
+    publish_quaternion(false);
 }
 
 void attitude_handle_clipping(const int16_t gyro[3], bool gyro_clipped)
@@ -343,7 +359,7 @@ void attitude_init(void)
         g_gyro_bias_raw[axis] = 0.0f;
     }
 
-    publish_quaternion_and_euler(true);
+    publish_quaternion(true);
 }
 
 void attitude_process_sample(const int16_t accel_raw[3],
@@ -384,7 +400,7 @@ void attitude_process_sample(const int16_t accel_raw[3],
                 }
             }
             initialize_from_accelerometer(accel_raw);
-            publish_quaternion_and_euler(true);
+            publish_quaternion(true);
             g_attitude_valid = 1u;
         }
 
@@ -403,7 +419,7 @@ void attitude_process_sample(const int16_t accel_raw[3],
             else recovery_samples = 0u;
             if (recovery_samples < 10u) return;
             initialize_from_accelerometer(accel_raw);
-            publish_quaternion_and_euler(true);
+            publish_quaternion(true);
             g_attitude_valid = 1u;
             recovery_samples = 0u;
         }

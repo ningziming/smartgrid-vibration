@@ -82,6 +82,7 @@ void diagnostics_record(uint32_t rtc_ticks, const int16_t accel[3],
             u16_be(frame + 70 + 2 * axis, (uint16_t)g_acc_visual[axis]);
         }
         for (axis = 0u; axis < 4u; axis++) float_be(frame + 36 + 4 * axis, g_attitude_q[axis]);
+        attitude_update_display_angles();
         u16_be(frame + 52, (uint16_t)(int16_t)(g_roll_deg * 100.0f));
         u16_be(frame + 54, (uint16_t)(int16_t)(g_pitch_deg * 100.0f));
         u16_be(frame + 56, (uint16_t)(int16_t)(g_yaw_deg * 100.0f));

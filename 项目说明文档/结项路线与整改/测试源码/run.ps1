@@ -12,3 +12,7 @@ if($LASTEXITCODE -ne 0){throw 'Driver tests failed'}
 if($LASTEXITCODE -ne 0){throw 'Analysis test compilation failed'}
 & "$Output\test_analysis.exe" | Tee-Object -FilePath "$Output\analysis-tests.txt"
 if($LASTEXITCODE -ne 0){throw 'Analysis tests failed'}
+& $Compiler -std=c99 -Wall -Wextra -I "$PSScriptRoot\stubs" -I $src "$PSScriptRoot\test_schedule.c" "$src\sensor_schedule.c" -o "$Output\test_schedule.exe"
+if($LASTEXITCODE -ne 0){throw 'Sensor schedule test compilation failed'}
+& "$Output\test_schedule.exe" | Tee-Object -FilePath "$Output\schedule-tests.txt"
+if($LASTEXITCODE -ne 0){throw 'Sensor schedule tests failed'}

@@ -68,6 +68,18 @@ int main(void)
         assert(g_feature_valid && g_acc_gravity_reference_raw==reference);
         puts("PASS clipping_retains_baseline_and_requires_clean_recovery");
     }
+    {
+        int16_t no_accel[3] = {0,0,0}, rotation[3] = {6550,0,0};
+        float last_roll, initial_q1 = g_attitude_q[1];
+        attitude_update_display_angles();
+        last_roll = g_roll_deg;
+        for (i=0; i<25; i++) attitude_process_sample(no_accel, rotation, ACC_CAL_FINISHED);
+        assert(g_attitude_valid && g_attitude_q[1] > initial_q1 + 0.1f);
+        assert(g_roll_deg == last_roll);
+        attitude_update_display_angles();
+        assert(fabs(g_roll_deg - 25.0f) < 1.0f && fabs(g_pitch_deg) < 1.0f);
+        puts("PASS quaternion_tracks_each_sample_and_roll_is_computed_on_request");
+    }
     printf("HEALTH_GOLDEN=");for(i=0;i<20;i++)printf("%02X",h[i]);puts("");
     return 0;
 }

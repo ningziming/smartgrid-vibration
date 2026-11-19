@@ -51,6 +51,7 @@
 
 #include "mpu6050.h"
 #include "dynamic.h"
+#include "sensor_schedule.h"
 #include "spectrum.h"
 #include "attitude.h"
 #include "diagnostics.h"
@@ -59,8 +60,8 @@
 
 //#define DEVICE_NAME                     "BLE-mpu-temp"                      // 设备名称字符串 
 #define UARTS_SERVICE_UUID_TYPE         BLE_UUID_TYPE_VENDOR_BEGIN         // 串口透传服务UUID类型：厂商自定义UUID
-#define MIN_CONN_INTERVAL               MSEC_TO_UNITS(20, UNIT_1_25_MS)   // 最小连接间隔 (0.1 秒) 
-#define MAX_CONN_INTERVAL               MSEC_TO_UNITS(20, UNIT_1_25_MS)   // 最大连接间隔 (0.2 秒) 
+#define MIN_CONN_INTERVAL               MSEC_TO_UNITS(40, UNIT_1_25_MS)
+#define MAX_CONN_INTERVAL               MSEC_TO_UNITS(40, UNIT_1_25_MS)
 #define SLAVE_LATENCY                   0                                  // 从机延迟 
 #define CONN_SUP_TIMEOUT                MSEC_TO_UNITS(4000, UNIT_10_MS)    // 监督超时(4 秒) 
 #define FIRST_CONN_PARAMS_UPDATE_DELAY  APP_TIMER_TICKS(5000)              // 定义首次调用sd_ble_gap_conn_param_update()函数更新连接参数延迟时间（5秒）
@@ -90,7 +91,6 @@ BLE_UARTS_DEF(m_uarts, NRF_SDH_BLE_TOTAL_LINK_COUNT);    //定义名称为m_uart
 NRF_BLE_GATT_DEF(m_gatt);                                //定义名称为m_gatt的GATT模块实例
 NRF_BLE_QWR_DEF(m_qwr);                                  //定义一个名称为m_qwr的排队写入实例
 BLE_ADVERTISING_DEF(m_advertising);                      //定义名称为m_advertising的广播模块实例
-APP_TIMER_DEF(mpu6050_timer_id);  
 
 //该变量用于保存连接句柄，初始值设置为无连接
 static volatile uint16_t m_conn_handle = BLE_CONN_HANDLE_INVALID;
@@ -106,14 +106,11 @@ static uint8_t m_feature_sequence = 0u;
 static uint8_t m_health_sequence;
 static uint8_t m_health_pending[TELEMETRY_HEALTH_FRAME_LEN];
 static bool m_health_pending_valid;
-static volatile uint32_t m_sample_requests;
-static uint32_t m_retry_ticks, m_last_sample_ticks, m_last_report_ticks;
+static uint32_t m_last_sample_ticks;
 static uint32_t m_fft_ticks, m_seen_fft_sequence;
 static bool m_fft_seen;
 static uint8_t m_saturation_mask;
 static waveform_average_t m_wave_average;
-/* State: 0=startup, 1=ready, 2=retry, 3=clock settling. */
-volatile uint8_t g_sensor_state;
 volatile uint32_t g_sensor_read_errors, g_sample_gap_count, g_sample_sequence;
 volatile uint32_t g_sample_interval_ticks, g_sample_saturation_count;
 //定义串口透传服务UUID列表
@@ -194,8 +191,12 @@ static void nrf_qwr_error_handler(uint32_t nrf_error)
 // The GATT service carries binary telemetry; it has no physical UART bridge.
 static void uarts_data_handler(ble_uarts_evt_t * p_evt)
 {
+#if LAB_DIAGNOSTICS_ENABLED
     if (p_evt->type == BLE_UARTS_EVT_TX_RDY)
         nrf_gpio_pin_toggle(LED_4);
+#else
+    UNUSED_PARAMETER(p_evt);
+#endif
 }
 //服务初始化，包含初始化排队写入模块和初始化应用程序使用的服务
 static void services_init(void)
@@ -223,24 +224,6 @@ static void services_init(void)
     err_code = ble_uarts_init(&m_uarts, &uarts_init);
     APP_ERROR_CHECK(err_code);
 		/*------------------初始化串口透传服务-END-----------------*/
-}
-
-//连接参数协商模块事件处理函数
-static void on_conn_params_evt(ble_conn_params_evt_t * p_evt)
-{
-    ret_code_t err_code;
-    //判断事件类型，根据事件类型执行动作
-	  //连接参数协商失败，断开当前连接
-    if (p_evt->evt_type == BLE_CONN_PARAMS_EVT_FAILED)
-    {
-        err_code = sd_ble_gap_disconnect(m_conn_handle, BLE_HCI_CONN_INTERVAL_UNACCEPTABLE);
-        APP_ERROR_CHECK(err_code);
-    }
-		//连接参数协商成功
-		if (p_evt->evt_type == BLE_CONN_PARAMS_EVT_SUCCEEDED)
-    {
-       //功能代码;
-    }
 }
 
 //连接参数协商模块错误处理事件，参数nrf_error包含了错误代码，通过nrf_error可以分析错误信息
@@ -271,8 +254,7 @@ static void conn_params_init(void)
     cp_init.start_on_notify_cccd_handle    = BLE_GATT_HANDLE_INVALID;
 	  //连接参数更新失败不断开连接
     cp_init.disconnect_on_fail             = false;
-	  //注册连接参数更新事件句柄
-    cp_init.evt_handler                    = on_conn_params_evt;
+    cp_init.evt_handler                    = NULL;
 	  //注册连接参数更新错误事件句柄
     cp_init.error_handler                  = conn_params_error_handler;
     //调用库函数（以连接参数更新初始化结构体为输入参数）初始化连接参数协商模块
@@ -281,6 +263,7 @@ static void conn_params_init(void)
 }
 
 //广播事件处理函数
+#if LAB_DIAGNOSTICS_ENABLED
 static void on_adv_evt(ble_adv_evt_t ble_adv_evt)
 {
     ret_code_t err_code;
@@ -305,6 +288,7 @@ static void on_adv_evt(ble_adv_evt_t ble_adv_evt)
             break;
     }
 }
+#endif
 //广播初始化
 static void advertising_init(void)
 {
@@ -329,7 +313,9 @@ static void advertising_init(void)
     init.config.ble_adv_fast_interval = APP_ADV_INTERVAL;
     init.config.ble_adv_fast_timeout  = APP_ADV_DURATION;
     //广播事件回调函数
+#if LAB_DIAGNOSTICS_ENABLED
     init.evt_handler = on_adv_evt;
+#endif
     //初始化广播
     err_code = ble_advertising_init(&m_advertising, &init);
     APP_ERROR_CHECK(err_code);
@@ -360,9 +346,10 @@ static void ble_evt_handler(ble_evt_t const * p_ble_evt, void * p_context)
         case BLE_GAP_EVT_CONNECTED:
             m_ble_uarts_max_data_len = BLE_GATT_ATT_MTU_DEFAULT - 3;
             NRF_LOG_INFO("Connected.");
-				    //设置指示灯状态为连接状态，即指示灯D1常亮
+#if LAB_DIAGNOSTICS_ENABLED
             err_code = bsp_indication_set(BSP_INDICATE_CONNECTED);
             APP_ERROR_CHECK(err_code);
+#endif
 				    //保存连接句柄
             m_conn_handle = p_ble_evt->evt.gap_evt.conn_handle;
 				    //将连接句柄分配给排队写入实例，分配后排队写入实例和该连接关联，这样，当有多个连接的时候，通过关联不同的排队写入实例，很方便单独处理各个连接
@@ -453,11 +440,13 @@ static void power_management_init(void)
 //初始化指示灯
 static void leds_init(void)
 {
-    ret_code_t err_code;
-    //初始化BSP指示灯
-    err_code = bsp_init(BSP_INIT_LEDS, NULL);
-    APP_ERROR_CHECK(err_code);
-
+#if LAB_DIAGNOSTICS_ENABLED
+    APP_ERROR_CHECK(bsp_init(BSP_INIT_LEDS, NULL));
+#else
+    /* Drive the board LEDs inactive once, without creating BSP blink timers. */
+    bsp_board_leds_off(); /* Preload inactive levels before changing pin direction. */
+    bsp_board_init(BSP_INIT_LEDS);
+#endif
 }
 
 static void telemetry_queue_waveform(uint8_t const * frame)
@@ -553,13 +542,6 @@ static uint8_t telemetry_feature_flags(void)
     return flags;
 }
 
-/* The timer schedules work only. I2C, algorithms and snapshots share one owner. */
-static void mpu6050_timeout_handler(void * context)
-{
-    UNUSED_PARAMETER(context);
-    if (m_sample_requests != UINT32_MAX) m_sample_requests++;
-}
-
 static void acquisition_invalidate(bool restart_calibration)
 {
     dynamic_invalidate_window();
@@ -578,42 +560,29 @@ static void acquisition_poll(void)
     bool saturated = false, gyro_clipped = false, wave_queued = false;
     int16_t averaged_raw[3], averaged_visual[3];
 
-    CRITICAL_REGION_ENTER();
-    requests = m_sample_requests;
-    m_sample_requests = 0;
-    CRITICAL_REGION_EXIT();
-    if (requests == 0) return;
-    now = app_timer_cnt_get();
-    if (g_sensor_state != 1u)
+    requests = sensor_schedule_take();
+    if (!requests) return;
+    if (g_sensor_state != SENSOR_RUNNING)
     {
-        if (g_sensor_state == 3u)
+        if (g_sensor_state == SENSOR_SETTLING)
         {
-            if (app_timer_cnt_diff_compute(now, m_retry_ticks) >= APP_TIMER_TICKS(100))
-            {
-                g_sensor_state = 1u;
-                m_last_sample_ticks = 0;
-            }
-            return;
+            m_last_sample_ticks = 0;
+            sensor_schedule_enter(SENSOR_RUNNING);
         }
-        if (app_timer_cnt_diff_compute(now, m_retry_ticks) <
-            APP_TIMER_TICKS(g_sensor_state == 0u ? 2000 : 1000)) return;
-        if (mpu6050_init())
+        else if (mpu6050_init())
         {
             acquisition_invalidate(true);
-            g_sensor_state = 3u;
+            sensor_schedule_enter(SENSOR_SETTLING);
         }
         else
         {
             g_sensor_read_errors++;
-            g_sensor_state = 2u;
+            sensor_schedule_enter(SENSOR_RETRY);
         }
-        m_retry_ticks = app_timer_cnt_get();
-        CRITICAL_REGION_ENTER();
-        m_sample_requests = 0;
-        CRITICAL_REGION_EXIT();
         return;
     }
 
+    now = app_timer_cnt_get();
     elapsed = m_last_sample_ticks == 0 ? MPU6050_READ_INTERVAL :
               app_timer_cnt_diff_compute(now, m_last_sample_ticks);
     g_sample_interval_ticks = elapsed;
@@ -628,8 +597,7 @@ static void acquisition_poll(void)
         g_sensor_read_errors++;
         g_sample_gap_count++;
         acquisition_invalidate(true);
-        g_sensor_state = 2u;
-        m_retry_ticks = app_timer_cnt_get();
+        sensor_schedule_enter(SENSOR_RETRY);
         diagnostics_record(now, NULL, NULL, false, NULL, 0u, 0u);
         return;
     }
@@ -670,14 +638,13 @@ static void acquisition_poll(void)
 
 static void telemetry_publish_status(void)
 {
-    uint32_t now = app_timer_cnt_get();
-    uint32_t age;
+    uint32_t now, age;
     uint16_t peak[3];
     float rms[3], frequency[3];
     uint8_t axis, flags, quality = 0;
     uint8_t frame[TELEMETRY_FEATURE_FRAME_LEN];
-    if (app_timer_cnt_diff_compute(now, m_last_report_ticks) < APP_TIMER_TICKS(1000)) return;
-    m_last_report_ticks = now;
+    if (!sensor_schedule_take_report()) return;
+    now = app_timer_cnt_get();
     age = app_timer_cnt_diff_compute(now, m_fft_ticks);
     if (age > APP_TIMER_TICKS(3000) && m_fft_seen)
     {
@@ -685,7 +652,7 @@ static void telemetry_publish_status(void)
         m_fft_seen = false;
     }
     age = m_fft_seen ? age * 1000u / (32768u / (APP_TIMER_CONFIG_RTC_FREQUENCY + 1u)) : 65535u;
-    flags = g_sensor_state == 1u ? telemetry_feature_flags() : 0u;
+    flags = g_sensor_state == SENSOR_RUNNING ? telemetry_feature_flags() : 0u;
     if (!m_fft_seen)
         flags &= (uint8_t)~(TELEMETRY_FLAG_FFT_MAIN_VALID | TELEMETRY_FLAG_FFT_X_VALID |
                             TELEMETRY_FLAG_FFT_Y_VALID | TELEMETRY_FLAG_FFT_Z_VALID);
@@ -695,12 +662,13 @@ static void telemetry_publish_status(void)
         rms[axis] = g_rms_raw[axis];
         frequency[axis] = g_fft_frequency_hz[axis];
     }
+    attitude_update_display_angles();
     telemetry_build_feature(m_feature_sequence++, peak, rms, frequency,
         g_fft_main_frequency_hz, g_roll_deg, g_pitch_deg,
         (flags & TELEMETRY_FLAG_FFT_MAIN_VALID) ? g_fft_dominant_axis : TELEMETRY_AXIS_INVALID,
         flags, frame);
     telemetry_queue_feature(frame);
-    if (g_sensor_state == 1u) quality |= 1u;
+    if (g_sensor_state == SENSOR_RUNNING) quality |= 1u;
     if (g_feature_valid) quality |= 2u;
     if (m_fft_seen) quality |= 4u;
     telemetry_build_health(m_health_sequence++, g_sensor_state, g_mpu_error,
@@ -720,11 +688,7 @@ static void timers_init(void)
 	  //检查返回值
     APP_ERROR_CHECK(err_code);
 
-    // 创建一个周期执行的定时器，用于读取MPU6050数据
-    err_code = app_timer_create(&mpu6050_timer_id,
-                                APP_TIMER_MODE_REPEATED,
-                                mpu6050_timeout_handler);
-	  APP_ERROR_CHECK(err_code);	 
+    sensor_schedule_init();
 
 }
 static void log_init(void)
@@ -754,14 +718,6 @@ static void advertising_start(void)
 	 ret_code_t err_code = ble_advertising_start(&m_advertising, BLE_ADV_MODE_FAST);
 	 //检查函数返回的错误代码
    APP_ERROR_CHECK(err_code);
-}
-static void application_timers_start(void)
-{
-    ret_code_t err_code;
-
-    //启动APP定时器
-    err_code = app_timer_start(mpu6050_timer_id, MPU6050_READ_INTERVAL, NULL);
-    APP_ERROR_CHECK(err_code);
 }
 //主函数
 int main(void)
@@ -803,7 +759,7 @@ int main(void)
   NRF_LOG_INFO("BLE Template example started.");  
 	//启动广播
 	advertising_start();
-	application_timers_start();
+	sensor_schedule_enter(SENSOR_STARTUP);
   //主循环
 	while(true)
 	{
@@ -819,6 +775,6 @@ int main(void)
 		telemetry_publish_status();
 		telemetry_send_pending();
 		//处理挂起的LOG和运行电源管理
-		if (m_sample_requests == 0u) idle_state_handle();
+		if (!sensor_schedule_pending()) idle_state_handle();
 	}
 }

@@ -405,6 +405,11 @@
               <FilePath>..\..\app\attitude.c</FilePath>
             </File>
             <File>
+              <FileName>sensor_schedule.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>..\..\app\sensor_schedule.c</FilePath>
+            </File>
+            <File>
               <FileName>attitude.h</FileName>
               <FileType>5</FileType>
               <FilePath>..\..\app\attitude.h</FilePath>
@@ -588,6 +593,11 @@
               <FileName>nrfx_twim.c</FileName>
               <FileType>1</FileType>
               <FilePath>..\..\..\SDK\modules\nrfx\drivers\src\nrfx_twim.c</FilePath>
+            </File>
+            <File>
+              <FileName>nrfx_timer.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>..\..\..\SDK\modules\nrfx\drivers\src\nrfx_timer.c</FilePath>
             </File>
             <File>
               <FileName>nrf_drv_twi.c</FileName>
@@ -2908,6 +2918,11 @@
               <FilePath>..\..\app\attitude.c</FilePath>
             </File>
             <File>
+              <FileName>sensor_schedule.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>..\..\app\sensor_schedule.c</FilePath>
+            </File>
+            <File>
               <FileName>attitude.h</FileName>
               <FileType>5</FileType>
               <FilePath>..\..\app\attitude.h</FilePath>
@@ -3091,6 +3106,11 @@
               <FileName>nrfx_twim.c</FileName>
               <FileType>1</FileType>
               <FilePath>..\..\..\SDK\modules\nrfx\drivers\src\nrfx_twim.c</FilePath>
+            </File>
+            <File>
+              <FileName>nrfx_timer.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>..\..\..\SDK\modules\nrfx\drivers\src\nrfx_timer.c</FilePath>
             </File>
             <File>
               <FileName>nrf_drv_twi.c</FileName>
