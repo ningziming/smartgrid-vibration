@@ -34,6 +34,7 @@ namespace SmartGridAnimation
         public bool DataAvailable { get; set; }
         public double FrequencyHz { get; set; }
         public bool UsesMcuFeatures { get; set; }
+        public string FrequencyLabel { get; set; }
 
         public double InstantAccelerationG { get; set; }
         public double RmsG { get; set; }
@@ -84,8 +85,8 @@ namespace SmartGridAnimation
             smoothVel += force * clampedDt;
             smoothDisp += smoothVel * clampedDt;
 
-            double activeFreq = FrequencyHz > 0.15
-                ? Math.Max(0.55, Math.Min(9.5, FrequencyHz))
+            double activeFreq = FrequencyHz >= 0.14
+                ? Math.Max(0.15, Math.Min(9.5, FrequencyHz))
                 : (AxisActive || Math.Abs(target) > 0.0015 ? 2.1 : 0.7);
 
             wavePhase += 2.0 * Math.PI * activeFreq * clampedDt;
@@ -217,7 +218,7 @@ namespace SmartGridAnimation
             string badgeText = DataAvailable
                 ? string.Format(CultureInfo.InvariantCulture, "响应 {0:+0.0;-0.0;0.0}%  |  {1} {2}",
                     responsePercent,
-                    UsesMcuFeatures ? "MCU主频" : "估计主频",
+                    !string.IsNullOrEmpty(FrequencyLabel) ? FrequencyLabel : (UsesMcuFeatures ? "MCU主频" : "估计主频"),
                     FrequencyHz > 0 ? FrequencyHz.ToString("F2", CultureInfo.InvariantCulture) + " Hz" : "--")
                 : "等待标定 / 暂无实时数据";
 

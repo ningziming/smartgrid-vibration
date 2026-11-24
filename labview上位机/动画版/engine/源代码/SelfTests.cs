@@ -70,6 +70,42 @@ namespace SmartGridAnimation
                     FormalProtocol = true, Valid = true, HasVibration = true }, "gap", 2);
                 Check("low_band_gap_" + f, state.LowFrequencyHz == 0, "incomplete window");
             }
+
+            // Isolated single-frame drops (<= 4 in 128-sample window) should not wipe out the 12.8s buffer.
+            SignalProcessor dropProcessor = new SignalProcessor();
+            MotionState dropState = null;
+            for (int i = 0; i < 155; i++)
+            {
+                if (i == 40 || i == 95) continue;
+                double t = i * 0.1 + 0.004 * Math.Sin(i);
+                if (i % 10 == 0)
+                    dropProcessor.ApplyMcuFeatures(new McuFeatureState { Valid = true, Calibrated = true,
+                        AttitudeValid = true, TimeSeconds = t }, 0);
+                dropState = dropProcessor.AddSample(new Sample { TimeSeconds = t, WireSequence = i & 255,
+                    FormalProtocol = true, HasVibration = true, Valid = true,
+                    VibrationAy = 0.03 * Math.Sin(2 * Math.PI * 0.30 * t) }, "single-drop", 0);
+            }
+            Check("low_band_single_drop_tolerated",
+                dropState != null && Math.Abs(dropState.LowFrequencyHz - 0.30) < 0.025,
+                "low=" + (dropState != null ? dropState.LowFrequencyHz.ToString(CultureInfo.InvariantCulture) : "null"));
+
+            // Exceeding the missed-frame budget inside the window must still invalidate the estimate.
+            SignalProcessor heavyDrop = new SignalProcessor();
+            MotionState heavyState = null;
+            for (int i = 0; i < 155; i++)
+            {
+                if (i == 35 || i == 55 || i == 75 || i == 95 || i == 115) continue;
+                double t = i * 0.1;
+                if (i % 10 == 0)
+                    heavyDrop.ApplyMcuFeatures(new McuFeatureState { Valid = true, Calibrated = true,
+                        AttitudeValid = true, TimeSeconds = t }, 0);
+                heavyState = heavyDrop.AddSample(new Sample { TimeSeconds = t, WireSequence = i & 255,
+                    FormalProtocol = true, HasVibration = true, Valid = true,
+                    VibrationAy = 0.03 * Math.Sin(2 * Math.PI * 0.30 * t) }, "heavy-drop", 0);
+            }
+            Check("low_band_excessive_drops_rejected",
+                heavyState != null && heavyState.LowFrequencyHz == 0,
+                "low=" + (heavyState != null ? heavyState.LowFrequencyHz.ToString(CultureInfo.InvariantCulture) : "null"));
         }
 
         private static void TestFourGProtocol()

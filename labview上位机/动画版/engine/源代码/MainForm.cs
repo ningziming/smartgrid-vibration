@@ -940,12 +940,19 @@ namespace SmartGridAnimation
             Color stateColor = GetStateColor(state.TotalRms, animationAvailable);
             topView.UsesMcuFeatures = sideView.UsesMcuFeatures = state.FormalProtocol;
             double visualStepDt = paused ? 0.0 : dt;
+            double lowFreq = animationAvailable && featureFresh && state.LowFrequencyHz > 0 ? state.LowFrequencyHz : 0;
+            bool hasMcuFreqY = featureFresh && state.FrequencyYValid;
+            bool hasMcuFreqZ = featureFresh && state.FrequencyZValid;
+            bool useLowFreqY = !hasMcuFreqY && lowFreq > 0 && response.Y.Active;
+            bool useLowFreqZ = !hasMcuFreqZ && lowFreq > 0 && response.Z.Active;
+            topView.FrequencyLabel = useLowFreqY ? "低频估计" : null;
+            sideView.FrequencyLabel = useLowFreqZ ? "低频估计" : null;
             ConfigureConductor(topView, response.Y.Output,
-                featureFresh && state.FrequencyYValid ? state.FrequencyYHz : 0,
+                hasMcuFreqY ? state.FrequencyYHz : (useLowFreqY ? lowFreq : 0),
                 state.VibrationAy, state.RmsY, state.PeakY, response.Y.Active,
                 stateColor, animationAvailable, visualStepDt);
             ConfigureConductor(sideView, response.Z.Output,
-                featureFresh && state.FrequencyZValid ? state.FrequencyZHz : 0,
+                hasMcuFreqZ ? state.FrequencyZHz : (useLowFreqZ ? lowFreq : 0),
                 state.VibrationAz, state.RmsZ, state.PeakZ, response.Z.Active,
                 stateColor, animationAvailable, visualStepDt);
             engine.RecordAnimation(state, dataAvailable, algorithmReady, response, displaySettings);

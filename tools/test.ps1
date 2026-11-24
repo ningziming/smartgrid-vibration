@@ -30,7 +30,17 @@ foreach ($relative in @($layout.diagnosticTests, $layout.baselineTests, $layout.
     if ($LASTEXITCODE -ne 0) { throw "Python tests failed: $relative" }
 }
 
-if ($FirmwareHostTests) {
+if ($FirmwareHostTests -or $env:GITHUB_ACTIONS -eq 'true') {
+    if ([string]::IsNullOrEmpty($Compiler)) {
+        $gccCmd = Get-Command gcc -ErrorAction SilentlyContinue
+        if ($gccCmd) {
+            $Compiler = $gccCmd.Source
+        } else {
+            foreach ($candidate in @('C:\msys64\mingw64\bin\gcc.exe', 'C:\ProgramData\mingw64\mingw64\bin\gcc.exe', 'D:\mingw64\bin\gcc.exe')) {
+                if (Test-Path -LiteralPath $candidate) { $Compiler = $candidate; break }
+            }
+        }
+    }
     if ([string]::IsNullOrEmpty($Compiler)) { throw 'Supply -Compiler with a host gcc executable for firmware host tests.' }
     & (Join-Path $root $layout.firmwareTests) -ProjectRoot $root -Compiler $Compiler -Output (Join-Path $results 'firmware')
     if ($LASTEXITCODE -ne 0) { throw 'Firmware host tests failed.' }

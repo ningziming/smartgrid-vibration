@@ -148,6 +148,7 @@ namespace SmartGridAnimation
         private readonly List<Sample> samples = new List<Sample>();
         private MotionState latest = new MotionState();
         private const int LowWindow = 128;
+        private const int MaxMissedLowWindow = 4;
         private int consecutiveWaves, lowUpdateCount;
         private double lowFrequency;
         private int samplesSinceFft;
@@ -192,9 +193,12 @@ namespace SmartGridAnimation
                         latest.Calibrated && latest.AttitudeValid && !latest.CalibrationFailed &&
                         sample.TimeSeconds - latest.FeatureTimeSeconds <= 3.0)
                     {
+                        int seqDelta = (previous != null && previous.FormalProtocol &&
+                                        previous.WireSequence >= 0 && sample.WireSequence >= 0)
+                            ? ((sample.WireSequence - previous.WireSequence) & 255) : 0;
                         if (previous == null || sample.TimeSeconds <= previous.TimeSeconds ||
                             sample.TimeSeconds - previous.TimeSeconds > 0.25 ||
-                            (sample.WireSequence != ((previous.WireSequence + 1) & 255)))
+                            (seqDelta != 1 && seqDelta != 2))
                             ResetLowFrequency();
                         consecutiveWaves = Math.Min(LowWindow, consecutiveWaves + 1);
                         if (consecutiveWaves == LowWindow && ++lowUpdateCount % 10 == 1)
@@ -467,10 +471,18 @@ namespace SmartGridAnimation
         private double EstimateLowFrequency()
         {
             int start = samples.Count - LowWindow;
+            int missed = 0;
+            for (int i = 1; i < LowWindow; i++)
+            {
+                int delta = (samples[start + i].WireSequence - samples[start + i - 1].WireSequence) & 255;
+                if (delta < 1 || delta > 2) return 0;
+                missed += delta - 1;
+            }
+            if (missed > MaxMissedLowWindow) return 0;
             double t0 = samples[start].TimeSeconds;
             double span = samples[samples.Count - 1].TimeSeconds - t0;
             double duration = span * LowWindow / (LowWindow - 1);
-            if (duration < 11.5 || duration > 14.2) return 0;
+            if (span <= 0 || duration < 11.5 || duration > 14.2) return 0;
             double[] times = new double[LowWindow], weights = new double[LowWindow];
             double[,] wave = new double[3, LowWindow];
             double[] mean = new double[3];
@@ -479,7 +491,7 @@ namespace SmartGridAnimation
             {
                 Sample s = samples[start + i];
                 times[i] = s.TimeSeconds - t0;
-                weights[i] = 0.5 - 0.5 * Math.Cos(2 * Math.PI * i / (LowWindow - 1));
+                weights[i] = 0.5 - 0.5 * Math.Cos(2 * Math.PI * times[i] / span);
                 sumWeights += weights[i];
                 wave[0, i] = s.VibrationAx;
                 wave[1, i] = s.VibrationAy;
