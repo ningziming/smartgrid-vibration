@@ -1,6 +1,0 @@
---cpu Cortex-M4.fp.sp --pd "__EVAL SETA 1" -g --apcs=interwork --pd "__MICROLIB SETA 1" -I ..\config  --cpreproc_opts=-D__HEAP_SIZE=8192,-D__STACK_SIZE=8192
--I.\RTE\_flash_s132_nrf52_7.2.0_softdevice
--ID:\C51\ARM\CMSIS\5.6.0\CMSIS\Core\Include
--ID:\C51\NordicSemiconductor\nRF_DeviceFamilyPack\8.44.1\Device\Include
---pd "__UVISION_VERSION SETA 543" --pd "NRF52832_XXAA SETA 1" --pd "_RTE_ SETA 1" --pd "__HEAP_SIZE SETA 8192" --pd "__STACK_SIZE SETA 8192"
---list .\listings\arm_startup_nrf52.lst --xref -o ..\..\..\sdk\components\softdevice\s132\hex\arm_startup_nrf52.o --depend ..\..\..\sdk\components\softdevice\s132\hex\arm_startup_nrf52.d "RTE/Device/nRF52832_xxAA/arm_startup_nrf52.s"

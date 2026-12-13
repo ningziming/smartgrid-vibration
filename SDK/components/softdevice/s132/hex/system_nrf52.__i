@@ -1,6 +1,0 @@
---c99 -c --cpu Cortex-M4.fp.sp -D__EVAL -D__MICROLIB -g -O3 --apcs=interwork --split_sections -I ..\config --reduce_paths
--I.\RTE\_flash_s132_nrf52_7.2.0_softdevice
--ID:\C51\ARM\CMSIS\5.6.0\CMSIS\Core\Include
--ID:\C51\NordicSemiconductor\nRF_DeviceFamilyPack\8.44.1\Device\Include
--D__UVISION_VERSION="543" -DNRF52832_XXAA -D_RTE_ -D__HEAP_SIZE="8192" -D__STACK_SIZE="8192"
--o ..\..\..\sdk\components\softdevice\s132\hex\system_nrf52.o --omf_browse ..\..\..\sdk\components\softdevice\s132\hex\system_nrf52.crf --depend ..\..\..\sdk\components\softdevice\s132\hex\system_nrf52.d "RTE/Device/nRF52832_xxAA/system_nrf52.c"

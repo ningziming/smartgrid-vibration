@@ -8,7 +8,17 @@
 *.axf
 *.map
 *.lst
+*.dep
+*._ia
+*.__i
+*._ii
+*.lnp
+*.build_log.htm
 *.uvguix.*
+*.0000
+*.base@*
+*.update@*
+SDK/components/softdevice/s132/hex/*.sct
 
 # Local backups remain in the original project, not in new Git history.
 **/备份/
